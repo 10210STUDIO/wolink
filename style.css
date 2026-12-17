@@ -1,97 +1,72 @@
-/* Wolink: una sala buia in cui l'unica luce sono le pagine.
-   Scuro e fermo ciò che è di Wolink; chiaro ciò che è dei servizi. */
-:root{
-  color-scheme:dark;
-  --frame:#101011;
-  --s1:#18181A; --s2:#222225; --s3:#2C2C30;
-  --line:rgba(255,255,255,.07); --line-strong:rgba(255,255,255,.12);
-  --t1:#EDEDEF; --t2:#A1A1A6; --t3:#8E8E93;
-  --danger:#FF6961; --danger-bg:rgba(255,69,58,.16);
-  --plate:#F2F2F3;
-  /* per spegnere il vetro (se il blur non va sopra le webview): --glass:#18181A */
-  --glass:rgba(24,24,26,.82);
-  --shadow:0 0 0 1px rgba(255,255,255,.08),0 2px 8px rgba(0,0,0,.35),0 16px 48px rgba(0,0,0,.5);
-  --ease:cubic-bezier(.16,1,.3,1);
-  --font:-apple-system,system-ui,sans-serif;
-}
-/* --ws arriva da renderer.js su body; '' = proprietà rimossa = fallback */
-body{
-  --accent:var(--ws,#D9D4CA);
-  --accent-ink:color-mix(in oklab,var(--accent) 55%,#fff);
-  --accent-tint:color-mix(in oklab,var(--accent) 20%,#101011);
-  --ring:color-mix(in srgb,var(--accent-ink) 60%,transparent);
-}
-@supports (color:oklch(from red l c h)){
-  body{--accent-ink:oklch(from var(--accent) clamp(.70,l,.86) min(c,.16) h)}
-}
+/* Wolink: quattro skin, quattro forme (direction: wolink-skins.md).
+   Lanterna (default) · Banco · Resina · Scrittoio.
+   Struttura: 1) token e base comuni, che leggono solo variabili  2) un blocco per skin (token + forma)  3) movimento.
+   Electron 45 = Chromium 14x: nesting, :has(), @property, colori oklch relativi sono tutti disponibili.
+   Lanterna vale anche senza attributo data-skin. --ws arriva da renderer.js su body ('' = proprietà rimossa = riserva). */
 
+@property --lamp{syntax:"<color>";inherits:true;initial-value:#E8C07A} /* Lanterna: la luce della stanza */
+@property --mass{syntax:"<color>";inherits:true;initial-value:#E2725B} /* Resina: il colore del binario */
+
+/* ───────── base comune ───────── */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;display:flex;height:100vh;overflow:hidden;font:13px/1.4 var(--font);-webkit-font-smoothing:antialiased;background:var(--frame);color:var(--t1)}
-button,input,textarea{font:inherit;color:inherit}
+body{margin:0;display:flex;height:100vh;overflow:hidden;font:13px/1.4 var(--font);-webkit-font-smoothing:antialiased;color:var(--t1)}
+button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 small{font-size:12px;line-height:1.35;color:var(--t3);font-weight:400}
 
-/* barra laterale: 72px, i primi 48 sono dei semafori e del trascinamento */
-#bar{width:72px;flex:none;padding:48px 0 12px;display:flex;flex-direction:column;align-items:center;background:var(--frame);-webkit-app-region:drag}
+/* barra: i primi 48px sono dei semafori e del trascinamento; i controlli sono no-drag */
+#bar{position:relative;isolation:isolate;flex:none;display:flex;flex-direction:column;align-items:center;-webkit-app-region:drag}
 #bar button{-webkit-app-region:no-drag}
-#ws{position:relative;width:40px;height:40px;flex:none;margin-bottom:21px;border-radius:12px;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);background:var(--accent-tint);color:var(--accent-ink);font-size:18px;font-weight:600;line-height:1;padding:0}
-#ws::after{content:"";position:absolute;left:10px;bottom:-11px;width:20px;height:1px;background:var(--line-strong)}
-#list{width:100%;flex:1;display:flex;flex-direction:column;gap:8px;align-items:center;overflow-y:auto;scrollbar-width:none;padding:6px 16px;-webkit-app-region:no-drag}
-
-.svc{position:relative;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:10px;background:none;display:grid;place-items:center}
-.svc::before{content:"";position:absolute;inset:0;border-radius:10px;background:var(--plate)}
-.svc::before,.svc>:first-child{filter:brightness(.78)}
-.svc:hover::before,.svc:hover>:first-child,.svc.on::before,.svc.on>:first-child{filter:none}
-.svc>:first-child{position:relative;font-size:16px;font-weight:600;line-height:1;color:#3A3A3C}
-.svc img{width:22px;height:22px;border-radius:4px}
-.svc.muted::before,.svc.muted>:first-child{filter:grayscale(1) brightness(.5)}
-.svc.muted:hover::before,.svc.muted:hover>:first-child{filter:grayscale(1) brightness(.7)}
-.svc.dragging{opacity:.35}
-/* indicatore attivo, attaccato al bordo sinistro della barra (lista con 16px di padding) */
-.svc::after{content:"";position:absolute;left:-16px;top:50%;width:3px;height:0;transform:translateY(-50%);border-radius:0 3px 3px 0;background:var(--accent-ink);transition:height 160ms cubic-bezier(.2,.8,.2,1)}
-.svc:hover::after{height:8px}
-.svc.on::after{height:20px}
-
-.badge{position:absolute;z-index:1;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#D7302A;color:#fff;font:600 11px/16px var(--font);font-variant-numeric:tabular-nums;font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--frame);animation:pop-badge 200ms cubic-bezier(.34,1.56,.64,1)}
-.badge:empty{min-width:8px;width:8px;height:8px;padding:0}
-.badge.muted{background:#48484A;color:#D1D1D6}
-
-#add,#cfg{flex:none;width:32px;height:32px;margin-top:4px;padding:0;border:0;border-radius:8px;background:none;color:var(--t3);font-size:18px;line-height:1}
+#ws{position:relative;flex:none;display:grid;place-items:center;padding:0;line-height:1;font-weight:600}
+#ws:focus-visible{outline-offset:-4px} /* un solo anello, dentro la forma: il tasto non cresce */
+#ws::after{content:"";position:absolute;left:10px;right:10px;bottom:-12px;height:1px;background:var(--line)}
+#list{width:100%;flex:1;display:flex;flex-direction:column;align-items:center;overflow-y:auto;scrollbar-width:none;counter-reset:svc;-webkit-app-region:no-drag}
+#add,#cfg{position:relative;flex:none;display:grid;place-items:center;padding:0;border:0;background:none;line-height:1}
 #add{font-size:22px}
-#add:hover,#cfg:hover{background:var(--s2);color:var(--t1)}
+#cfg{font-size:18px}
 
-/* pagina: a filo su tre lati, un filetto a sinistra */
-#views{flex:1;min-width:0;position:relative;border-left:1px solid rgba(255,255,255,.06)}
+/* icone dei servizi: la forma e il piatto stanno nelle skin */
+.svc{position:relative;flex:none;display:grid;place-items:center;padding:0;border:0;background:none;counter-increment:svc}
+.svc>:first-child{position:relative;font-size:16px;font-weight:600;line-height:1;color:var(--glyph)}
+.svc.dragging{opacity:.35}
+.badge{position:absolute;z-index:1;font-style:normal;font-variant-numeric:tabular-nums;text-align:center}
+
+/* pagina: scheda inset dentro #stage (il contenitore serve ai segni di registro di Banco) */
+#stage{position:relative;flex:1;min-width:0;display:flex}
+#views{position:relative;flex:1;min-width:0;margin:var(--m);overflow:hidden;border-radius:var(--r-card);background:var(--s1)}
 webview{position:absolute;inset:0;width:100%;height:100%;display:none}
 webview.on{display:flex}
 #empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--t3)}
 #empty b{color:var(--t2);font-weight:600}
 
 /* campi, pulsanti, chip */
-input,textarea{display:block;width:100%;height:32px;margin:0;padding:0 10px;border-radius:7px;border:1px solid var(--line-strong);background:var(--frame);color:var(--t1)}
+:is(input:not([type=checkbox],[type=color]),textarea,select){display:block;width:100%;height:32px;margin:0;padding:0 10px;border-radius:var(--r-ctl);border:1px solid var(--input-line);background-color:var(--field);color:var(--t1)}
 input::placeholder,textarea::placeholder{color:var(--t3)}
-button:where(menu button,.row button,#wsnew){height:28px;padding:0 12px;border:0;border-radius:7px;background:var(--s2);color:var(--t1);font-weight:500}
+select{appearance:none;padding-right:28px;background-image:linear-gradient(45deg,transparent 50%,var(--t2) 50%),linear-gradient(135deg,transparent 50%,var(--t2) 50%);background-position:calc(100% - 17px) 13px,calc(100% - 12px) 13px;background-size:5px 5px;background-repeat:no-repeat}
+menu button,.row button,#wsnew{height:30px;padding:0 14px;border:0;border-radius:var(--r-ctl);background:var(--s2);color:var(--t1);font-weight:500}
 menu button:hover,.row button:hover{background:var(--s3)}
-/* primario: indipendente dal colore del workspace */
-menu button:first-child,.pri,#ok,#aisend{background:var(--t1);color:var(--frame)}
-menu button:first-child:hover,#aisend:hover{background:#fff}
+menu button:active,.row button:active,#wsnew:active{transform:translateY(1px)}
+/* primario: indipendente dal colore del workspace (tranne dove la skin dice altro) */
+menu button:first-child,.pri,#ok,#aisend{background:var(--pri-bg);color:var(--pri-fg)}
+menu button:first-child:hover,#aisend:hover{background:var(--pri-hover)}
 menu{display:flex;flex-direction:row-reverse;justify-content:flex-start;gap:8px;margin:8px 0 0;padding:0}
 label{display:block;font-size:12px;color:var(--t2)}
 .chk{display:flex;gap:8px;align-items:center;min-height:28px;font-size:13px;color:var(--t1)}
 .chk input{width:16px;height:16px;margin:0;padding:0;accent-color:var(--t1)}
 
 #presets{display:flex;flex-wrap:wrap;gap:8px}
-#presets button{height:28px;padding:0 12px;border-radius:14px;border:1px solid transparent;background:var(--s2);color:var(--t1)}
+#presets button{height:30px;padding:0 13px;border-radius:var(--r-chip);border:1px solid transparent;background:var(--s2);color:var(--t1)}
 #presets button:hover{background:var(--s3)}
-#presets button.sel{border-color:var(--accent-ink);background:var(--accent-tint)}
+#presets button.sel{border-color:var(--accent-ink);background:color-mix(in srgb,var(--accent-ink) 18%,var(--s1))}
 
 /* sovrapposizioni */
-dialog{width:440px;max-width:calc(100vw - 32px);padding:20px;border:0;border-radius:12px;background:var(--s1);color:var(--t1);box-shadow:var(--shadow);animation:pop 180ms var(--ease)}
-dialog::backdrop{background:rgba(0,0,0,.45);animation:fade 180ms linear}
+dialog{width:440px;max-width:calc(100vw - 32px);padding:20px;border:0;border-radius:var(--r-dlg);background:var(--s1);color:var(--t1);box-shadow:var(--shadow);animation:var(--dlg-anim)}
+dialog::backdrop{background:var(--scrim);animation:fade 180ms linear}
 dialog form{display:flex;flex-direction:column;gap:12px}
-h3{margin:0 0 4px;font-size:15px;line-height:1.3;font-weight:600;letter-spacing:-.01em}
+h3,h4{margin:0 0 4px;font-family:var(--font-title);font-size:var(--title-size);line-height:1.3;font-weight:var(--title-weight);letter-spacing:var(--title-track);text-transform:var(--title-case)}
+h4{margin:0}
 #cfgdlg form{gap:8px}
 #cfgdlg h3{margin-bottom:8px}
 #cfgdlg label:not(.chk){margin-top:8px}
@@ -104,52 +79,369 @@ h3{margin:0 0 4px;font-size:15px;line-height:1.3;font-weight:600;letter-spacing:
 .wsrow .ws-color::-webkit-color-swatch-wrapper{padding:4px}
 .wsrow .ws-color::-webkit-color-swatch{border:0;border-radius:50%}
 .wsrow small{min-width:40px;text-align:right}
-.wsrow>button{flex:none;width:28px;height:28px;padding:0;border:0;border-radius:7px;background:none;font-size:14px;filter:grayscale(1) opacity(.6)}
+.wsrow>button{flex:none;width:28px;height:28px;padding:0;border:0;border-radius:var(--r-ctl);background:none;font-size:14px;filter:grayscale(1) opacity(.6)}
 .wsrow>button:hover{background:var(--danger-bg);filter:none}
 .wsrow.del{opacity:.35;text-decoration:line-through}
 #wsnew{align-self:flex-start;background:none;color:var(--t2)}
 #wsnew:hover{background:var(--s2);color:var(--t1)}
 
-/* menu contestuale, ricerca, ⌘K: vetro con riserva piena */
+/* menu contestuale, ricerca, ⌘K: vetro con riserva quasi piena (--glass) perché il blur sopra le webview può non funzionare */
 #ctx,#find,#swdlg{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);box-shadow:var(--shadow)}
-#ctx{position:fixed;z-index:20;min-width:200px;padding:4px;border-radius:10px;transform-origin:top left;animation:pop-menu 140ms var(--ease)}
-#ctx button{display:flex;align-items:center;width:100%;height:26px;padding:0 10px;border:0;border-radius:5px;background:none;text-align:left;font-size:13px}
+#ctx{position:fixed;z-index:20;min-width:200px;padding:4px;border-radius:var(--r-menu);transform-origin:top left;animation:var(--ctx-anim)}
+#ctx button{display:flex;align-items:center;width:100%;height:28px;padding:0 10px;border:0;border-radius:calc(var(--r-menu) - 5px);background:none;text-align:left;font-size:13px}
 #ctx button:hover{background:var(--s3)}
 #ctx button:last-child{position:relative;margin-top:9px;color:var(--danger)}
 #ctx button:last-child::before{content:"";position:absolute;left:0;right:0;top:-5px;height:1px;background:var(--line)}
 #ctx button:last-child:hover{background:var(--danger-bg)}
 
-#find{position:absolute;top:12px;right:16px;z-index:5;width:320px;height:36px;padding:0;border-radius:10px}
-#find input{height:36px;border:0;background:none;padding:0 12px;border-radius:10px}
+#find{position:absolute;top:12px;right:16px;z-index:5;width:320px;height:36px;padding:0;border-radius:var(--r-menu)}
+#find input{height:36px;border:0;background:none;padding:0 12px;border-radius:inherit}
 
-#swdlg{width:520px;margin:18vh auto auto;padding:0;border-radius:12px;overflow:hidden}
+#swdlg{width:520px;margin:18vh auto auto;padding:0;overflow:hidden}
 #swdlg form{gap:0}
 #swin{height:44px;padding:0 16px;border:0;border-radius:0;background:none;font-size:15px}
 #swin:focus-visible{outline:0;box-shadow:inset 0 -2px 0 var(--ring)}
 #swlist{max-height:50vh;overflow-y:auto}
 #swlist:not(:empty){padding:4px;border-top:1px solid var(--line)}
-#swlist button{display:flex;align-items:center;width:100%;height:36px;padding:0 12px;border:0;border-radius:7px;background:none;text-align:left;font-size:13px}
+#swlist button{display:flex;align-items:center;width:100%;height:36px;padding:0 12px;border:0;border-radius:calc(var(--r-menu) - 4px);background:none;text-align:left;font-size:13px}
 #swlist button.first,#swlist button:hover{background:var(--s3)}
 
-/* pannello AI */
-#ai{position:relative;flex:none;width:340px;padding:48px 16px 16px;display:flex;flex-direction:column;gap:12px;background:var(--s1);border-left:1px solid var(--line);animation:slide-in 200ms var(--ease)}
-#ai::before{content:"";position:absolute;inset:0 0 auto 0;height:38px;-webkit-app-region:drag}
-#ai h4{margin:0;font-size:15px;line-height:1.3;font-weight:600;letter-spacing:-.01em}
+/* pannello AI: una scheda accanto alla pagina */
+#ai{position:relative;flex:none;width:340px;margin:var(--m);padding:18px 16px 16px;display:flex;flex-direction:column;gap:12px;border-radius:var(--r-card);background:var(--s1);box-shadow:var(--shadow);animation:var(--ai-anim)}
+#ai::before{content:"";position:absolute;inset:0 0 auto 0;height:12px;-webkit-app-region:drag}
 #aiout{flex:1;min-height:0;overflow:auto;margin:0;white-space:pre-wrap;font:13px/1.55 var(--font);color:var(--t1)}
-.composer{border-radius:10px;border:1px solid var(--line-strong);background:var(--frame);padding:4px}
+.composer{border-radius:var(--r-ctl);border:1px solid var(--input-line);background:var(--field);padding:4px}
 .composer:focus-within{outline:2px solid var(--ring);outline-offset:1px}
 .composer textarea{height:auto;min-height:60px;padding:8px;border:0;background:none;resize:none;outline:0;line-height:1.4}
 .row{display:flex;justify-content:flex-end;gap:8px;padding:4px}
 .privacy{margin:0;font-size:11px;line-height:1.35;color:var(--t3)}
 
-/* movimento */
+/* ═════════ LANTERNA (default) ═════════
+   La pagina è una lanterna: getta sulla stanza la luce del workspace. Vetro fumé, aria. */
+:is(body:not([data-skin]),body[data-skin="lanterna"]){
+  color-scheme:dark;
+  --accent:var(--ws,#E8C07A);
+  --accent-ink:oklch(from var(--accent) clamp(.70,l,.86) min(c,.16) h);
+  --paint:oklch(from var(--accent) clamp(.45,l,.74) min(c,.20) h); /* l'accento limitato: mai nero, mai bianco, mai al neon */
+  --lamp:var(--paint);
+  --frame:#0B0C10; --s1:#15161C; --s2:#1F2029; --s3:#2A2B36;
+  --line:rgba(255,255,255,.08); --input-line:rgba(255,255,255,.36);
+  --t1:#F2F1EE; --t2:#B4B3BD; --t3:#8F8E9A;
+  --field:#0B0C10; --glyph:#3A3A3C; --ring:var(--accent-ink);
+  --danger:#FF7A70; --danger-bg:rgba(255,122,112,.16);
+  --pri-bg:#F2F1EE; --pri-fg:#0B0C10; --pri-hover:#fff;
+  --badge-bg:#D7302A; --badge-fg:#fff; --badge-ring:#15161C; --badge-muted-bg:#4A4B57; --badge-muted-fg:#E4E3EA;
+  --glass:rgba(21,22,28,.94);
+  --shadow:0 0 0 1px rgba(255,255,255,.08),0 2px 8px rgba(0,0,0,.35),0 24px 64px rgba(0,0,0,.55);
+  --scrim:rgba(5,5,10,.55);
+  --font:system-ui,-apple-system,sans-serif; --font-title:var(--font);
+  --title-size:17px; --title-weight:600; --title-track:-.02em; --title-case:none;
+  --r-ctl:9px; --r-chip:15px; --r-dlg:18px; --r-menu:12px; --r-card:14px;
+  --m:8px 8px 8px 2px;
+  --dlg-anim:rise-lanterna 260ms cubic-bezier(.16,1,.3,1); --ctx-anim:pop-menu 160ms cubic-bezier(.16,1,.3,1); --ai-anim:slide-in 240ms cubic-bezier(.16,1,.3,1);
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='2.4' intercept='-.85'/%3E%3CfeFuncG type='linear' slope='2.4' intercept='-.85'/%3E%3CfeFuncB type='linear' slope='2.4' intercept='-.85'/%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.07'/%3E%3C/svg%3E");
+  --squircle:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 0C85 0 100 15 100 50C100 85 85 100 50 100C15 100 0 85 0 50C0 15 15 0 50 0Z'/%3E%3C/svg%3E");
+  background:
+    var(--grain),
+    radial-gradient(60% 50% at 0% 0%,color-mix(in srgb,var(--lamp) 38%,transparent),transparent),
+    radial-gradient(50% 45% at 0% 100%,color-mix(in srgb,var(--lamp) 18%,transparent),transparent),
+    radial-gradient(70% 60% at 100% 100%,rgba(43,30,58,.8),transparent),
+    #0B0C10;
+  transition:--lamp 600ms ease;
+
+  & #bar{width:84px;padding:60px 0 18px}
+  & #bar::before{content:"";position:absolute;z-index:-1;left:14px;top:52px;bottom:10px;width:56px;border-radius:28px;background:rgba(20,21,28,.55);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),inset 0 1px 0 rgba(255,255,255,.10)}
+  & #ws{width:40px;height:40px;margin-bottom:24px;border-radius:14px;border:1px solid color-mix(in srgb,var(--paint) 55%,transparent);background:color-mix(in srgb,var(--paint) 22%,transparent);color:var(--accent-ink);font-size:18px}
+  & #list{gap:10px;padding:14px 0}
+  & #add,& #cfg{width:34px;height:34px;margin-top:4px;border-radius:50%;color:var(--t2);transition:transform 240ms cubic-bezier(.34,1.56,.64,1),background-color 160ms}
+  & #add:hover,& #cfg:hover{background:rgba(255,255,255,.1);color:var(--t1);transform:scale(1.08)}
+  & #add:active,& #cfg:active{transform:scale(.94);transition-duration:80ms}
+
+  /* squircle da 40px: la maschera sta sul piatto, non sul bottone, così anello e alone non vengono tagliati */
+  & .svc{width:40px;height:40px;border-radius:14px;transition:transform 240ms cubic-bezier(.34,1.56,.64,1)}
+  & .svc::before{content:"";position:absolute;inset:0;background:#F4F4F6;-webkit-mask:var(--squircle) center/100% 100% no-repeat;mask:var(--squircle) center/100% 100% no-repeat}
+  & .svc::before,& .svc>:first-child{filter:brightness(.8);transition:filter 200ms}
+  & .svc:hover::before,& .svc:hover>:first-child,& .svc.on::before,& .svc.on>:first-child{filter:none}
+  & .svc img{width:22px;height:22px;border-radius:5px}
+  & .svc.muted::before,& .svc.muted>:first-child{filter:grayscale(1) brightness(.5)}
+  & .svc.muted:hover::before,& .svc.muted:hover>:first-child{filter:grayscale(1) brightness(.7)}
+  & .svc:hover{transform:scale(1.08)}
+  & .svc:active{transform:scale(.94);transition-duration:80ms}
+  & .svc.on{outline:2px solid var(--accent-ink);outline-offset:3px}
+  & .svc.on::after{content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;box-shadow:0 0 18px 2px color-mix(in srgb,var(--paint) 55%,transparent);animation:breathe 3.2s ease-in-out infinite alternate}
+  & .svc:focus-visible{outline:2px solid var(--t1);outline-offset:3px}
+  & .svc.on:focus-visible{outline-color:var(--accent-ink);box-shadow:0 0 0 2px var(--t1)}
+
+  & .badge{top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--badge-bg);color:var(--badge-fg);font:600 11px/18px var(--font);box-shadow:0 0 0 2px var(--badge-ring);animation:badge-in 240ms cubic-bezier(.34,1.56,.64,1),wave 600ms ease-out}
+  & .badge:empty{min-width:9px;width:9px;height:9px;padding:0}
+  & .badge.muted{background:var(--badge-muted-bg);color:var(--badge-muted-fg)}
+
+  /* nella fascia dei semafori (y<48) niente prima di x=84: l'alone della scheda viene tagliato lì */
+  & #stage{clip-path:polygon(-120px 48px,-120px calc(100% + 120px),calc(100% + 120px) calc(100% + 120px),calc(100% + 120px) -120px,0 -120px,0 48px)}
+  & #views{box-shadow:0 0 0 1px color-mix(in srgb,var(--lamp) 45%,transparent),0 0 40px -8px color-mix(in srgb,var(--lamp) 50%,transparent),0 24px 60px -12px rgba(0,0,0,.7)}
+  & dialog{border:1px solid var(--line)}
+  & #ai{border:1px solid var(--line)}
+}
+
+/* ═════════ BANCO ═════════
+   Uno strumento: tasti numerati su un pannello grigio, e si premono. Solo segno grafico. */
+body[data-skin="banco"]{
+  color-scheme:light;
+  --accent:var(--ws,#FF5A1F);
+  --accent-ink:oklch(from var(--accent) clamp(.30,l,.46) min(c,.16) h); /* chiaro sul chiaro: l'inchiostro va scurito */
+  --paint:oklch(from var(--accent) clamp(.62,l,.88) min(c,.20) h);      /* testo #141414 sopra: sempre ≥ 5:1 */
+  --frame:#D6D3CC; --s1:#ECEAE4; --s2:#E2DFD8; --s3:#D6D3CC;
+  --line:rgba(20,20,20,.16); --input-line:rgba(20,20,20,.55);
+  --t1:#141414; --t2:#4A4843; --t3:#5C5953;
+  --field:#FBFAF7; --glyph:#141414; --ring:#141414;
+  --danger:#B42318; --danger-bg:rgba(180,35,24,.12);
+  --pri-bg:#141414; --pri-fg:#F4F2ED; --pri-hover:#34322E;
+  --badge-bg:#FF5A1F; --badge-fg:#141414; --badge-muted-bg:#A9A59D; --badge-muted-fg:#141414;
+  --glass:rgba(236,234,228,.97);
+  --shadow:0 0 0 1.5px #141414,6px 6px 0 rgba(20,20,20,.18);
+  --scrim:rgba(20,20,20,.32);
+  --font:system-ui,-apple-system,sans-serif; --mono:ui-monospace,"SF Mono",Menlo,monospace; --font-title:var(--mono);
+  --title-size:13px; --title-weight:600; --title-track:.06em; --title-case:uppercase;
+  --r-ctl:4px; --r-chip:4px; --r-dlg:4px; --r-menu:4px; --r-card:4px;
+  --m:6px;
+  --dlg-anim:drop-banco 160ms cubic-bezier(.2,.8,.2,1); --ctx-anim:drop-banco 140ms cubic-bezier(.2,.8,.2,1); --ai-anim:drop-banco 160ms cubic-bezier(.2,.8,.2,1);
+  --cross:linear-gradient(rgba(20,20,20,.4),rgba(20,20,20,.4));
+  --key-edge:rgba(20,20,20,.14); --key-run:#B9B5AC;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='1' height='1' fill='%23141414' fill-opacity='.14'/%3E%3C/svg%3E"),#D6D3CC;
+
+  & #bar{width:84px;padding:56px 0 30px}
+  & #ws::after{content:"WS"}
+  & #add::after{content:"NEW"}
+  & #cfg::after{content:"SET"}
+  & #ws::after,& #add::after,& #cfg::after,& .svc::before{position:absolute;left:-6px;right:-6px;top:calc(100% + 8px);bottom:auto;height:auto;background:none;font:500 10px/1 var(--mono);letter-spacing:.04em;color:#4A4843;text-align:center}
+  & .svc::before{content:counter(svc,decimal-leading-zero)}
+
+  /* il tasto: piastra chiara, bordo, e sotto la sua corsa da 3px */
+  & .svc,& #ws,& #add,& #cfg{border:1px solid var(--key-edge);border-bottom:3px solid var(--key-run);border-radius:6px;background:#FBFAF7;color:var(--t1);transition:transform 140ms cubic-bezier(.3,1.6,.5,1),border-bottom-width 140ms cubic-bezier(.3,1.6,.5,1),background-color 120ms}
+  & .svc,& #ws{width:44px;height:44px}
+  & #add,& #cfg{width:44px;height:34px;margin-top:20px}
+  & #cfg{margin-top:22px}
+  & #ws{margin-bottom:26px;border-bottom-width:3px;background:var(--paint);font:700 18px/1 var(--mono)}
+  & #ws::after{display:block}
+  & #list{gap:26px;padding:10px 0 22px}
+  & .svc img{width:24px;height:24px;border-radius:3px}
+  & #add:hover,& #cfg:hover,& .svc:hover{background:#fff}
+  & #ws:hover{filter:brightness(1.06)}
+  & .svc:active,& #add:active,& #cfg:active,& #ws:active,& .svc.on{transform:translateY(2px);border-bottom-width:1px;transition-duration:60ms;transition-timing-function:linear}
+  & .svc.on{background:#F1EFE9;transition-duration:140ms;transition-timing-function:cubic-bezier(.3,1.6,.5,1)}
+  & .svc:active::before,& .svc.on::before,& #add:active::after,& #cfg:active::after,& #ws:active::after{translate:0 -4px} /* l'etichetta non scende col tasto */
+  & .svc.muted{background:#E9E6E0;border-bottom-color:#CBC7BE}
+  & .svc.muted>:first-child{filter:grayscale(1);opacity:.55}
+  & .svc:focus-visible,& #add:focus-visible,& #cfg:focus-visible{outline-offset:3px}
+
+  /* LED: spento a riposo, acceso sul tasto premuto, due lampi quando arriva un messaggio */
+  & .svc::after{content:"";position:absolute;left:-13px;top:calc(50% - 3px);width:6px;height:6px;background:rgba(20,20,20,.16)}
+  & .svc.on::after{background:var(--paint);box-shadow:0 0 0 1px rgba(20,20,20,.55),0 0 6px var(--paint)}
+  & .svc:not(.muted):has(.badge:not([hidden]))::after{animation:led-blink 240ms steps(1,end) 2}
+
+  /* contatore da display */
+  & .badge{top:-7px;right:-7px;min-width:20px;height:16px;padding:0 3px;border-radius:2px;background:var(--badge-bg);color:var(--badge-fg);font:600 11px/16px var(--mono);box-shadow:0 0 0 1.5px #141414;animation:digit-roll 120ms ease-out}
+  & .badge:empty{min-width:8px;width:8px;height:8px;padding:0}
+  & .badge.muted{background:var(--badge-muted-bg);color:var(--badge-muted-fg)}
+
+  /* la scheda è un modulo montato: bordo di 1,5px, nessuna ombra, crocini di registro ai quattro angoli */
+  & #views{border:1.5px solid #141414}
+  & #stage::before{content:"";position:absolute;inset:0;pointer-events:none;
+    background:
+      var(--cross) 0 3px/8px 1px no-repeat,var(--cross) 3px 0/1px 8px no-repeat,
+      var(--cross) right 0 top 3px/8px 1px no-repeat,var(--cross) right 3px top 0/1px 8px no-repeat,
+      var(--cross) left 0 bottom 3px/8px 1px no-repeat,var(--cross) left 3px bottom 0/1px 8px no-repeat,
+      var(--cross) right 0 bottom 3px/8px 1px no-repeat,var(--cross) right 3px bottom 0/1px 8px no-repeat}
+
+  /* etichette e pulsanti in mono, pulsanti come tasti */
+  & label:not(.chk),& small,& .privacy{font-family:var(--mono)}
+  & label:not(.chk){font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  & small{font-size:11px}
+  & menu button,& .row button,& #wsnew,& #presets button{border:1px solid var(--key-edge);border-bottom:3px solid var(--key-run);background:#FBFAF7;font:500 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;height:32px;transition:transform 140ms cubic-bezier(.3,1.6,.5,1),border-bottom-width 140ms}
+  & menu button:hover,& .row button:hover,& #presets button:hover,& #wsnew:hover{background:#fff}
+  & menu button:active,& .row button:active,& #presets button:active,& #wsnew:active{transform:translateY(2px);border-bottom-width:1px;transition-duration:60ms;transition-timing-function:linear}
+  & menu button:first-child,& .pri,& #ok,& #aisend{border-color:#141414;border-bottom-color:#000;background:var(--pri-bg);color:var(--pri-fg)}
+  & menu button:first-child:hover,& #aisend:hover{background:var(--pri-hover)}
+  & #wsnew{border-style:dashed;border-bottom-width:1px;background:none}
+  & #presets button.sel{background:var(--paint);border-color:#141414;border-bottom-width:1px;transform:translateY(2px);color:#141414}
+  & .wsrow>button{border:0}
+  & #ctx button,& #swlist button{font-family:var(--mono);font-size:12px}
+}
+
+/* ═════════ RESINA ═════════
+   Il workspace è una massa di colore pieno, accesa ai bordi, con le icone incastonate. Calda e tattile. */
+body[data-skin="resina"]{
+  color-scheme:dark;
+  --accent:var(--ws,#E2725B);
+  --accent-ink:oklch(from var(--accent) clamp(.70,l,.86) min(c,.16) h);
+  --mass:oklch(from var(--accent) .72 clamp(.08,c,.17) h); /* luminosità fissa: il testo #1A0F14 sopra regge sempre */
+  --mass-hi:color-mix(in oklab,var(--mass) 65%,#fff);
+  --mass-lo:color-mix(in oklab,var(--mass) 70%,#000);
+  --frame:#1A0F14; --s1:#2A1A20; --s2:#36232A; --s3:#452E36;
+  --line:rgba(251,239,230,.12); --input-line:rgba(251,239,230,.4);
+  --t1:#FBEFE6; --t2:#D4B9AE; --t3:#B0948A;
+  --field:#1A0F14; --glyph:#1A0F14; --ring:var(--accent-ink);
+  --danger:#FF8A7A; --danger-bg:rgba(255,138,122,.16);
+  --pri-bg:var(--mass); --pri-fg:#1A0F14; --pri-hover:var(--mass-hi);
+  --badge-bg:#C81E1E; --badge-fg:#fff; --badge-ring:var(--mass); --badge-muted-bg:#3A2228; --badge-muted-fg:#FBEFE6;
+  --glass:rgba(42,26,32,.96);
+  --shadow:0 0 0 2px color-mix(in srgb,var(--mass) 45%,transparent),0 30px 60px -20px rgba(0,0,0,.6);
+  --scrim:rgba(26,15,20,.6);
+  --font:ui-rounded,"SF Pro Rounded",system-ui,sans-serif; --font-title:var(--font);
+  --title-size:18px; --title-weight:700; --title-track:-.01em; --title-case:none;
+  --r-ctl:14px; --r-chip:18px; --r-dlg:22px; --r-menu:16px; --r-card:20px;
+  --m:10px 10px 10px 6px;
+  --dlg-anim:bounce-resina 320ms cubic-bezier(.34,1.56,.64,1); --ctx-anim:bounce-resina 240ms cubic-bezier(.34,1.56,.64,1); --ai-anim:slide-in 320ms cubic-bezier(.34,1.56,.64,1);
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='2.4' intercept='-.9'/%3E%3CfeFuncG type='linear' slope='2.4' intercept='-.9'/%3E%3CfeFuncB type='linear' slope='2.4' intercept='-.9'/%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.12'/%3E%3C/svg%3E");
+  font-weight:500;
+  background:
+    var(--grain),
+    radial-gradient(55% 45% at 100% 0%,#2E3A1A,transparent),
+    radial-gradient(60% 50% at 0% 100%,#5A1E2C,transparent),
+    radial-gradient(45% 50% at 0% 50%,color-mix(in srgb,var(--mass) 30%,transparent),transparent),
+    #1A0F14;
+  transition:--mass 600ms cubic-bezier(.65,0,.35,1); /* cambia workspace: tutto il binario cambia colore insieme */
+
+  & #bar{width:84px;padding:60px 0 20px}
+  & #bar::before{content:"";position:absolute;z-index:-1;left:10px;top:52px;bottom:12px;width:64px;border-radius:32px;background:var(--mass);box-shadow:inset 0 0 0 1.5px var(--mass-hi),0 20px 40px -10px color-mix(in srgb,var(--mass) 60%,transparent)}
+  & #ws{width:42px;height:42px;margin-bottom:26px;border-radius:50%;background:#1A0F14;color:#FFF8F0;font-size:18px;font-weight:700}
+  & #ws::after{background:rgba(26,15,20,.3)}
+  & #list{gap:12px;padding:14px 0}
+  & #add,& #cfg{width:38px;height:38px;margin-top:4px;border-radius:50%;color:#1A0F14;transition:transform 260ms cubic-bezier(.34,1.56,.64,1),background-color 160ms}
+  & #add:hover,& #cfg:hover{background:rgba(26,15,20,.16);transform:scale(1.08)}
+  & #add:active,& #cfg:active{transform:scale(.94);transition-duration:80ms}
+  & #add:focus-visible,& #cfg:focus-visible{outline-color:#1A0F14;outline-width:3px}
+  & #ws:focus-visible{outline-color:#FFF8F0}
+
+  /* cerchi da 42px incastonati nella massa; l'attivo si gonfia ed esce dal binario verso la pagina */
+  & .svc{width:42px;height:42px;border-radius:50%;transition:transform 260ms cubic-bezier(.34,1.56,.64,1)}
+  & .svc::before{content:"";position:absolute;inset:0;border-radius:50%;background:#FFF8F0;box-shadow:inset 0 0 0 3px var(--mass-lo)}
+  & .svc img{width:22px;height:22px;border-radius:50%}
+  & .svc.muted::before,& .svc.muted>:first-child{filter:grayscale(1) brightness(.7)}
+  & .svc:hover{transform:scale(1.08)}
+  & .svc:active{transform:scale(.94);transition-duration:80ms}
+  & .svc.on,& .svc.on:hover{transform:translateX(8px) scale(1.1);outline:2px solid #FFF8F0;outline-offset:2px}
+  & .svc.on:active{transform:translateX(8px) scale(1.04)}
+  & .svc:focus-visible{outline:3px solid #1A0F14;outline-offset:3px}
+  & .svc.on:focus-visible{outline-color:#1A0F14;box-shadow:0 0 0 2px #FFF8F0}
+
+  & .badge{top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--badge-bg);color:var(--badge-fg);font:700 11px/18px var(--font);box-shadow:0 0 0 2px var(--badge-ring);animation:badge-in 300ms cubic-bezier(.34,1.56,.64,1)}
+  & .badge:empty{min-width:9px;width:9px;height:9px;padding:0}
+  & .badge.muted{background:var(--badge-muted-bg);color:var(--badge-muted-fg)}
+
+  & #views{border:2px solid color-mix(in srgb,var(--mass) 60%,transparent);box-shadow:0 30px 60px -20px rgba(0,0,0,.6)}
+  & menu button,& .row button,& #wsnew{height:34px;padding:0 18px;border-radius:17px;font-weight:600}
+  & #presets button{height:34px;padding:0 16px;font-weight:600}
+  & #presets button.sel{border-width:2px;padding:0 15px}
+  & #ai{border:0}
+  & #find{border-radius:20px}
+}
+
+/* ═════════ SCRITTOIO ═════════
+   La messaggistica torna posta: carta, inchiostro, francobolli, timbri. Editoriale, un po' fatta a mano. */
+body[data-skin="scrittoio"]{
+  color-scheme:light;
+  --accent:var(--ws,#1F3A5F);
+  --accent-ink:oklch(from var(--accent) clamp(.30,l,.50) min(c,.16) h); /* inchiostro: scuro, qualunque sia il colore del workspace */
+  --paint:var(--accent-ink);
+  --frame:#EFE7D8; --s1:#FBF7EF; --s2:#F2EBDD; --s3:#E7DECC;
+  --line:rgba(31,27,22,.14); --input-line:rgba(31,27,22,.6);
+  --t1:#1F1B16; --t2:#5C5346; --t3:#6A6052;
+  --field:rgba(255,255,255,.4); --glyph:#1F1B16; --ring:var(--accent-ink);
+  --danger:#A3271F; --danger-bg:rgba(163,39,31,.1);
+  --pri-bg:#1F3A5F; --pri-fg:#FBF7EF; --pri-hover:#2B4C7A;
+  --badge-bg:#B3261E; --badge-fg:#FFF8EE; --badge-muted-bg:#6F6554; --badge-muted-fg:#FFF8EE;
+  --glass:rgba(251,247,239,.97);
+  --shadow:0 0 0 1px rgba(31,27,22,.12),0 1px 1px rgba(60,40,20,.08),0 8px 24px -6px rgba(60,40,20,.22),0 30px 60px -30px rgba(60,40,20,.25);
+  --scrim:rgba(60,40,20,.34);
+  --font:system-ui,-apple-system,sans-serif; --serif:ui-serif,"New York",Georgia,serif; --font-title:var(--serif);
+  --title-size:20px; --title-weight:600; --title-track:0; --title-case:none;
+  --r-ctl:2px; --r-chip:2px; --r-dlg:3px; --r-menu:3px; --r-card:3px;
+  --m:10px;
+  --dlg-anim:rise-scrittoio 220ms cubic-bezier(.2,.8,.2,1); --ctx-anim:rise-scrittoio 160ms cubic-bezier(.2,.8,.2,1); --ai-anim:rise-scrittoio 220ms cubic-bezier(.2,.8,.2,1);
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='1.6' intercept='.05'/%3E%3CfeFuncG type='linear' slope='1.6' intercept='.05'/%3E%3CfeFuncB type='linear' slope='1.6' intercept='.05'/%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.18'/%3E%3C/svg%3E");
+  /* fori di 2px ogni 6px lungo i quattro bordi: dentellatura del francobollo */
+  --perf:linear-gradient(#000,#000) 2px 2px/calc(100% - 4px) calc(100% - 4px) no-repeat,
+    radial-gradient(circle at 3px 0,#0000 1.9px,#000 2px) 0 0/6px 2px repeat-x,
+    radial-gradient(circle at 3px 2px,#0000 1.9px,#000 2px) 0 100%/6px 2px repeat-x,
+    radial-gradient(circle at 0 3px,#0000 1.9px,#000 2px) 0 0/2px 6px repeat-y,
+    radial-gradient(circle at 2px 3px,#0000 1.9px,#000 2px) 100% 0/2px 6px repeat-y;
+  --postmark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 28' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='14' cy='14' r='11.5'/%3E%3Ccircle cx='14' cy='14' r='6.5' stroke-width='1.2' stroke-dasharray='2 2.4'/%3E%3Cpath d='M29 9c3-3.5 5.5 3.5 8.5 0s5.5 3.5 8.5 0M29 18c3-3.5 5.5 3.5 8.5 0s5.5 3.5 8.5 0'/%3E%3C/svg%3E");
+  background:var(--grain),radial-gradient(70% 60% at 0% 100%,color-mix(in srgb,var(--accent) 12%,transparent),transparent),#EFE7D8;
+  background-blend-mode:multiply,normal,normal;
+  font-synthesis:none;
+
+  & #bar{width:85px;padding:48px 0 16px;background:#E6DCC9;border-right:1px solid rgba(31,27,22,.6)}
+  /* segnalibro: 40×52 nel colore del workspace, coda a V */
+  & #ws{width:40px;height:52px;margin-bottom:22px;padding-bottom:12px;border:0;border-radius:0;background:var(--paint);color:#FBF7EF;font:600 19px/1 var(--serif);clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%);transition:background-color 400ms}
+  & #ws::after{display:none}
+  & #ws:focus-visible{outline:0;background:#1F1B16} /* il clip-path taglierebbe l'anello: il focus inverte il segnalibro */
+  & #list{gap:16px;padding:14px 0}
+  & #add,& #cfg{width:40px;height:40px;margin-top:6px;border:1px dashed rgba(31,27,22,.5);border-radius:3px;color:var(--t2);transition:background-color 160ms,color 160ms}
+  & #add:hover,& #cfg:hover{background:#F2EBDD;border-style:solid;color:var(--t1)}
+
+  /* francobolli: piatto dentellato, cornice stampata, ognuno appena storto */
+  & .svc{width:44px;height:44px;filter:drop-shadow(0 1px 1px rgba(60,40,20,.28));transition:rotate 180ms ease,translate 180ms ease}
+  & .svc:nth-child(odd){rotate:-.6deg}
+  & .svc:nth-child(even){rotate:.5deg}
+  & .svc::before{content:"";position:absolute;inset:0;background:#FFFDF8;outline:1px solid rgba(31,27,22,.2);outline-offset:-4px;-webkit-mask:var(--perf);mask:var(--perf)}
+  & .svc img{width:24px;height:24px;border-radius:2px}
+  & .svc:hover{translate:0 -2px;rotate:-1.5deg}
+  & .svc.muted{filter:drop-shadow(0 1px 1px rgba(60,40,20,.28)) grayscale(1)}
+  & .svc.muted::before,& .svc.muted>:first-child{opacity:.6} /* si sbiadisce il francobollo, non il badge: il suo testo deve restare ≥4,5:1 */
+  /* annullo postale: cerchio e due onde, cade sull'angolo in alto a destra */
+  & .svc.on::after{content:"";position:absolute;top:-12px;right:-8px;width:34px;height:18px;background:var(--accent-ink);-webkit-mask:var(--postmark) center/contain no-repeat;mask:var(--postmark) center/contain no-repeat;opacity:.8;transform:rotate(-12deg);pointer-events:none;animation:stamp-fall 220ms cubic-bezier(.2,1.4,.4,1)}
+  & .svc:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
+
+  /* ceralacca in basso a destra (l'annullo sta in alto) */
+  & .badge{top:auto;bottom:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:52% 48% 50% 50%/50% 52% 48% 50%;background:var(--badge-bg);color:var(--badge-fg);font:700 11px/19px var(--font);box-shadow:0 1px 2px rgba(60,40,20,.45);animation:badge-in 220ms cubic-bezier(.2,1.4,.4,1)}
+  & .badge:empty{min-width:10px;width:10px;height:10px;padding:0}
+  & .badge.muted{background:var(--badge-muted-bg);color:var(--badge-muted-fg)}
+
+  /* testi secondari in corsivo serif, titoli con filetto */
+  & small,& .privacy{font-family:var(--serif);font-style:italic;font-size:13px}
+  & .privacy{font-size:12px}
+  & h3,& h4{line-height:1.2;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  & h4{margin-bottom:0}
+  & #cfgdlg h3{margin-bottom:10px}
+  & :is(input:not([type=checkbox],[type=color]),textarea,select){border:0;border-bottom:1.5px solid var(--input-line);border-radius:0;background-color:var(--field)}
+  & .composer textarea{border:0;background:none}
+  & .composer{border-radius:2px}
+  & menu button,& .row button,& #wsnew{border:1px solid rgba(31,27,22,.3);background:none}
+  & menu button:hover,& .row button:hover{background:var(--s3)}
+  & menu button:first-child,& .pri,& #ok,& #aisend{border-color:var(--pri-bg);background:var(--pri-bg)}
+  & menu button:first-child:hover,& #aisend:hover{background:var(--pri-hover)}
+  & #wsnew{border-style:dashed}
+  & #presets button{border:1px solid rgba(31,27,22,.3);background:none}
+  & #presets button:hover{background:var(--s3)}
+  & #presets button.sel{border-color:var(--accent-ink);border-width:1.5px;padding:0 12.5px;background:color-mix(in srgb,var(--accent-ink) 12%,var(--s1))}
+  & #ai{border:0;background-image:repeating-linear-gradient(transparent 0 19px,rgba(31,27,22,.05) 19px 20px)}
+}
+
+/* ───────── movimento ───────── */
 @keyframes fade{from{opacity:0}}
-@keyframes pop{from{opacity:0;transform:scale(.97)}}
 @keyframes pop-menu{from{opacity:0;transform:scale(.97)}}
-@keyframes pop-badge{from{transform:scale(.6)}}
 @keyframes slide-in{from{opacity:0;transform:translateX(12px)}}
+@keyframes rise-lanterna{from{opacity:0;transform:scale(.96) translateY(6px)}}
+@keyframes bounce-resina{from{opacity:0;transform:scale(.9)}}
+@keyframes drop-banco{from{opacity:0;transform:translateY(-4px)}}
+@keyframes rise-scrittoio{from{opacity:0;transform:translateY(8px)}}
+@keyframes breathe{from{opacity:.55}to{opacity:1}}
+@keyframes badge-in{from{transform:scale(.6)}}
+@keyframes wave{
+  from{box-shadow:0 0 0 2px var(--badge-ring),0 0 0 2px rgba(215,48,42,.85)}
+  to{box-shadow:0 0 0 2px var(--badge-ring),0 0 0 10px rgba(215,48,42,0)}
+}
+@keyframes led-blink{0%{background:var(--paint);box-shadow:0 0 0 1px rgba(20,20,20,.55),0 0 6px var(--paint)}50%{background:rgba(20,20,20,.16);box-shadow:none}}
+@keyframes digit-roll{from{transform:translateY(55%);opacity:0}}
+@keyframes stamp-fall{from{opacity:0;transform:scale(1.4) rotate(4deg)}}
+
 @media (prefers-reduced-motion:reduce){
-  .svc::after{transition:none}
-  dialog,#ctx,#ai{animation:fade 100ms linear}
-  .badge{animation:none}
+  /* restano dissolvenze da 100ms e gli stati; spenti respiro, onda, lampi, cifre, molle, rotazioni, caduta dell'annullo, cambio colore del binario */
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  dialog,#ctx,#ai{animation:fade 100ms linear!important}
+  dialog::backdrop{animation:fade 100ms linear!important}
+  .svc{rotate:none!important}
+  .svc:hover:not(.on){transform:none!important;translate:none!important}
+  #add:hover,#cfg:hover{transform:none!important}
 }
