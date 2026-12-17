@@ -44,6 +44,15 @@ ipcMain.on('badge:set', (_, n) => app.setBadgeCount(Math.max(0, n | 0)))
 ipcMain.on('login:set', (_, on) => app.setLoginItemSettings({ openAtLogin: !!on }))
 ipcMain.handle('login:get', () => app.getLoginItemSettings().openAtLogin)
 
+// app native che Wolink può aprire dalla barra (elenco chiuso: il renderer passa solo la chiave)
+const NATIVE_APPS = { Signal: '/Applications/Signal.app', iMessage: '/System/Applications/Messages.app' }
+ipcMain.handle('app:open', async (_, key) => {
+  const p = Object.hasOwn(NATIVE_APPS, key) && NATIVE_APPS[key]
+  if (!p) return 'App non riconosciuta'
+  if (!fs.existsSync(p)) return `${key} non è installato (${p})`
+  return (await shell.openPath(p)) || '' // stringa vuota = ok
+})
+
 // cancella davvero cookie e dati di un servizio rimosso
 ipcMain.handle('svc:wipe', async (_, id) => {
   if (!isSvcId(id)) return false

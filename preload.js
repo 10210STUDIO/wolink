@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('wolink', {
   setAdblock: on => ipcRenderer.send('adblock:set', on),
   setLogin: on => ipcRenderer.send('login:set', on),
   getLogin: () => ipcRenderer.invoke('login:get'),
+  openApp: k => ipcRenderer.invoke('app:open', k),
   wipe: id => ipcRenderer.invoke('svc:wipe', id),
   aiHasKey: () => ipcRenderer.invoke('ai:hasKey'),
   aiSetKey: k => ipcRenderer.invoke('ai:setKey', k),

@@ -1,4 +1,6 @@
 // Catalogo di servizi web noti (URL pubblici di ciascun servizio). Ordine alfabetico non richiesto: il dialogo lo ordina.
+// App native senza versione web: in Wolink diventano scorciatoie che aprono l'app installata (nessun badge).
+const APPS = ['Signal', 'iMessage']
 const PRESETS = {
   // messaggistica
   WhatsApp: 'https://web.whatsapp.com', 'WhatsApp Business': 'https://web.whatsapp.com', Telegram: 'https://web.telegram.org/a/',
