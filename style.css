@@ -17,7 +17,7 @@ dialog::backdrop{background:#0008}
 #presets button{padding:6px 10px;border-radius:8px;border:1px solid #444;background:#2a2e38;color:inherit;cursor:pointer}
 #presets button.sel{border-color:#6c8cff}
 input{display:block;width:100%;margin-bottom:8px;padding:8px;border-radius:8px;border:1px solid #444;background:#14161a;color:inherit}
-menu{display:flex;justify-content:flex-end;gap:8px;padding:0}
+menu{display:flex;flex-direction:row-reverse;justify-content:flex-start;gap:8px;padding:0}
 menu button{padding:6px 14px;border-radius:8px;border:0;background:#2a2e38;color:inherit;cursor:pointer}
 #ok{background:#6c8cff}
 [hidden]{display:none!important}

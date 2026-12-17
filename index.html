@@ -27,12 +27,12 @@
   <input id="cname" placeholder="Nome (servizio personalizzato)">
   <input id="curl" placeholder="https://...">
   <input id="cws" list="wslist" placeholder="Workspace (facoltativo)"><datalist id="wslist"></datalist>
-  <menu><button value="cancel">Annulla</button><button id="ok" value="ok">Aggiungi</button></menu>
+  <menu><button id="ok" value="ok">Aggiungi</button><button value="cancel">Annulla</button></menu>
 </form></dialog>
 
 <dialog id="qdlg"><form method="dialog">
   <h3 id="qt"></h3><input id="qin">
-  <menu><button value="cancel">Annulla</button><button class="pri" value="ok">OK</button></menu>
+  <menu><button class="pri" value="ok">OK</button><button value="cancel">Annulla</button></menu>
 </form></dialog>
 
 <dialog id="swdlg"><form method="dialog">
@@ -42,9 +42,14 @@
 <dialog id="cfgdlg"><form method="dialog">
   <h3>Impostazioni</h3>
   <label class="chk"><input type="checkbox" id="adb"> Blocca pubblicità e tracker</label>
+  <label class="chk"><input type="checkbox" id="dock"> Mostra i non letti sull'icona del Dock</label>
+  <label class="chk"><input type="checkbox" id="dndc"> Non disturbare (⌘⇧D): nessuna notifica</label>
+  <label class="chk"><input type="checkbox" id="login"> Apri Wolink all'avvio del Mac</label>
   <label>Chiave API Anthropic <small id="keystate"></small></label>
   <input id="key" type="password" placeholder="sk-ant-… (vuoto = non cambiare)">
-  <menu><button value="cancel">Chiudi</button><button class="pri" value="ok">Salva</button></menu>
+  <label class="chk"><input type="checkbox" id="rmkey"> Rimuovi la chiave salvata</label>
+  <menu><button class="pri" value="ok">Salva</button><button value="cancel">Chiudi</button></menu>
 </form></dialog>
+<script src="unread.js"></script>
 <script src="renderer.js"></script>
 </body></html>
