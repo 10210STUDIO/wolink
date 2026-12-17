@@ -1,12 +1,32 @@
 # Wolink
 
-Tutti i tuoi account di messaggistica in una sola finestra (macOS, Electron).
-Codice originale, non derivato da altre app.
+Tutti i tuoi account di messaggistica in una sola finestra, per macOS (Electron).
+Codice originale: non è derivato da altre app e non è affiliato a nessuna.
+
+## Cosa fa
+
+- Un servizio per ogni account (WhatsApp, Slack, Gmail, Messenger, …), ognuno con **sessione isolata** (`persist:svc-<id>`): cookie e login non si mescolano.
+- **Workspace** personalizzabili (nome, emoji, colore) e 4 **aspetti** grafici (Impostazioni ⌘,).
+- Badge dei non letti sul Dock, notifiche, **Non disturbare** globale e silenzio per servizio.
+- Blocco pubblicità e tracker (Ghostery adblocker), attivabile per servizio.
+- Ricerca nella pagina, cambio rapido ⌘K, riordino con il trascinamento.
+- Assistente AI (⌘J) opzionale: usa **la tua** chiave API Anthropic, salvata cifrata con `safeStorage`. Quando lo usi, il testo della pagina viene inviato ad Anthropic.
+
+## Usarlo
 
 ```
 npm install
 npm start        # sviluppo
+npm test
 npm run pack     # crea dist/Wolink-darwin-arm64/Wolink.app
 ```
 
-Ogni servizio ha una sessione isolata (`persist:svc-<id>`).
+Richiede Node 20+ e macOS su Apple Silicon (per `pack`). L'app impacchettata è firmata solo ad-hoc: non è notarizzata.
+
+## Sicurezza
+
+I servizi girano in `<webview>` senza preload, con sandbox, solo `https` e solo partizioni `persist:svc-*`. Il CSP della finestra principale è `default-src 'self'`.
+
+## Licenza
+
+MIT, vedi `LICENSE`.
