@@ -12,7 +12,20 @@ const isSvcId = id => typeof id === 'string' && /^[a-z0-9-]{1,36}$/i.test(id)
 // --- adblock (liste Ghostery scaricate al primo avvio, poi in cache su disco) ---
 let blocker = null, adblockOn = true
 const svcSessions = new Set()
-const applyBlock = s => { if (blocker) adblockOn ? blocker.enableBlockingInSession(s) : blocker.disableBlockingInSession(s) }
+// La libreria registra due handler IPC *globali* a ogni sessione abilitata: dal secondo servizio in poi
+// ipcMain.handle lancia, l'errore usciva dal listener di web-contents-created e il webview non veniva mai creato
+// (la pagina restava appesa). Gli handler sono identici per tutte le sessioni, quindi si rimpiazzano.
+// disableBlockingInSession lancia se la sessione non era abilitata. Mai far fallire la creazione di un webview.
+const COSMETIC_IPC = ['@ghostery/adblocker/inject-cosmetic-filters', '@ghostery/adblocker/is-mutation-observer-enabled']
+const applyBlock = s => {
+  if (!blocker) return
+  try {
+    if (adblockOn && !blocker.isBlockingEnabled(s)) {
+      COSMETIC_IPC.forEach(c => ipcMain.removeHandler(c))
+      blocker.enableBlockingInSession(s)
+    } else if (!adblockOn && blocker.isBlockingEnabled(s)) blocker.disableBlockingInSession(s)
+  } catch (e) { console.error('adblock:', e.message) }
+}
 ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
   path: userFile('adblock.bin'), read: fs.promises.readFile, write: fs.promises.writeFile
 }).then(b => { blocker = b; svcSessions.forEach(applyBlock) }).catch(e => console.error('adblock non disponibile:', e.message))
@@ -84,7 +97,7 @@ function loadBounds() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 700, minHeight: 500, ...loadBounds(),
-    titleBarStyle: 'hiddenInset', backgroundColor: '#14161a',
+    titleBarStyle: 'hiddenInset', backgroundColor: '#101011',
     webPreferences: { webviewTag: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') }
   })
   win.loadFile(path.join(__dirname, 'index.html'))
@@ -134,6 +147,7 @@ function buildMenu() {
       { label: 'Cerca nella pagina', accelerator: 'CmdOrCtrl+F', click: () => send('find') },
       { label: 'Cambio rapido', accelerator: 'CmdOrCtrl+K', click: () => send('switch') },
       { label: 'Assistente AI', accelerator: 'CmdOrCtrl+J', click: () => send('ai') },
+      { label: 'Gestisci workspace…', accelerator: 'CmdOrCtrl+Shift+W', click: () => send('workspaces') },
       { label: 'Non disturbare', accelerator: 'CmdOrCtrl+Shift+D', click: () => send('dnd') },
       { label: 'Ricarica servizio', accelerator: 'CmdOrCtrl+R', click: () => send('reload') },
       { type: 'separator' },
