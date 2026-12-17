@@ -8,19 +8,17 @@ const PRESETS = {
 const $ = id => document.getElementById(id)
 const store = (k, d) => JSON.parse(localStorage.getItem(k) || d)
 let services = store('wolink.services', '[]') // {id,name,url,ws,muted,icon}
-let prefs = store('wolink.prefs', '{"adblock":true}')
+const prefs = { adblock: true, dockBadge: true, dnd: false, ...store('wolink.prefs', '{}') }
 let active = localStorage.getItem('wolink.active')
-let wsel = localStorage.getItem('wolink.ws') || 'all'
+let wsel = localStorage.getItem('wolink.ws') || '' // '' = tutti i workspace
 const nodes = new Map(), counts = {}
 let dragId = null
 
 const save = () => localStorage.setItem('wolink.services', JSON.stringify(services))
-const visible = () => services.filter(s => wsel === 'all' || s.ws === wsel)
+const visible = () => services.filter(s => !wsel || s.ws === wsel)
 const workspaces = () => [...new Set(services.map(s => s.ws).filter(Boolean))]
 const current = () => $('wv-' + active)
 
-// "(3) Chat", "Inbox (3) - Gmail", "[3] ...", "* Slack" (puntino = c'è qualcosa)
-const unread = t => { const m = /\((\d+)\)|\[(\d+)\]/.exec(t); return m ? +(m[1] || m[2]) : /^[•*●]/.test(t) ? 1 : 0 }
 
 function updateBadges() {
   let total = 0
@@ -29,20 +27,22 @@ function updateBadges() {
     b.textContent = n > 99 ? '99+' : n || ''; b.hidden = !n; b.classList.toggle('muted', !!s.muted)
     if (!s.muted) total += n
   }
-  wolink.setBadge(total)
+  wolink.setBadge(prefs.dockBadge ? total : 0)
 }
 
 function renderBar() {
   $('list').replaceChildren(...visible().map(s => nodes.get(s.id).btn))
-  $('ws').textContent = wsel === 'all' ? '∗' : wsel[0].toUpperCase()
-  $('ws').title = 'Workspace: ' + (wsel === 'all' ? 'tutti' : wsel)
+  $('ws').textContent = wsel ? wsel[0].toUpperCase() : '∗'
+  $('ws').title = 'Workspace: ' + (wsel || 'tutti')
   $('wslist').replaceChildren(...workspaces().map(w => Object.assign(document.createElement('option'), { value: w })))
 }
 
 function mount(s) {
   const btn = document.createElement('button')
   btn.className = 'svc'; btn.id = 'btn-' + s.id; btn.title = s.name; btn.draggable = true
-  btn.innerHTML = `<span>${s.name[0].toUpperCase()}</span><i class="badge" id="b-${s.id}" hidden></i>`
+  const letter = document.createElement('span'); letter.textContent = s.name[0].toUpperCase()
+  const bdg = document.createElement('i'); bdg.className = 'badge'; bdg.id = 'b-' + s.id; bdg.hidden = true
+  btn.append(letter, bdg)
   const setIcon = url => { const img = new Image(); img.src = url; img.onload = () => btn.firstElementChild.replaceWith(img) }
   if (s.icon) setIcon(s.icon)
   btn.classList.toggle('muted', !!s.muted)
@@ -76,10 +76,11 @@ function select(id) {
   current()?.focus()
 }
 
-function remove(id) {
+async function remove(id) {
+  await wolink.wipe(id) // cookie e cache della sessione
   services = services.filter(s => s.id !== id); save()
   const { btn, wv } = nodes.get(id); btn.remove(); wv.remove(); nodes.delete(id)
-  if (wsel !== 'all' && !visible().length) wsel = 'all'
+  if (wsel && !visible().length) wsel = ''
   renderBar()
   if (active === id) visible()[0] ? select(visible()[0].id) : ($('empty').hidden = false)
 }
@@ -103,7 +104,8 @@ function menu(e, s) {
       const n = nodes.get(s.id); n.btn.classList.toggle('muted', s.muted); n.wv.ready && n.wv.setAudioMuted(s.muted); updateBadges()
     }],
     ['Ricarica', () => nodes.get(s.id).wv.reload()],
-    ['Sposta in workspace…', async () => { const w = await ask('Workspace (vuoto = nessuno)', s.ws); if (w !== null) { s.ws = w; save(); if (wsel !== 'all' && !visible().length) wsel = 'all'; renderBar() } }],
+    ['Rinomina…', async () => { const n = await ask('Nome del servizio', s.name); if (n) { s.name = n; save(); nodes.get(s.id).btn.title = n; nodes.get(s.id).btn.firstElementChild.tagName === 'SPAN' && (nodes.get(s.id).btn.firstElementChild.textContent = n[0].toUpperCase()) } }],
+    ['Sposta in workspace…', async () => { const w = await ask('Workspace (vuoto = nessuno)', s.ws); if (w !== null) { s.ws = w; save(); if (wsel && !visible().length) wsel = ''; renderBar() } }],
     ['Rimuovi', () => { if (confirm(`Rimuovere ${s.name} e i suoi dati di accesso?`)) remove(s.id) }]
   ]
   $('ctx').replaceChildren(...items.map(([t, fn]) => Object.assign(document.createElement('button'), { textContent: t, onclick: fn })))
@@ -113,7 +115,7 @@ addEventListener('click', () => ($('ctx').hidden = true), true)
 
 // workspace: clic sul tasto in alto cicla fra "tutti" e i workspace
 $('ws').onclick = () => {
-  const all = ['all', ...workspaces()]; wsel = all[(all.indexOf(wsel) + 1) % all.length]
+  const all = ['', ...workspaces()]; wsel = all[(all.indexOf(wsel) + 1) % all.length]
   localStorage.setItem('wolink.ws', wsel); renderBar()
   if (!visible().some(s => s.id === active) && visible()[0]) select(visible()[0].id)
 }
@@ -126,7 +128,7 @@ for (const n of Object.keys(PRESETS)) {
   $('presets').append(b)
 }
 $('add').onclick = () => {
-  preset = null; $('cname').value = $('curl').value = ''; $('cws').value = wsel === 'all' ? '' : wsel
+  preset = null; $('cname').value = $('curl').value = ''; $('cws').value = wsel
   document.querySelectorAll('#presets .sel').forEach(x => x.classList.remove('sel')); $('dlg').showModal()
 }
 $('dlg').addEventListener('close', () => {
@@ -158,7 +160,7 @@ function fillSwitch() {
 }
 function goTo(s) {
   $('swdlg').close()
-  if (wsel !== 'all' && s.ws !== wsel) { wsel = 'all'; localStorage.setItem('wolink.ws', wsel); renderBar() }
+  if (wsel && s.ws !== wsel) { wsel = ''; localStorage.setItem('wolink.ws', wsel); renderBar() }
   select(s.id)
 }
 $('swin').addEventListener('input', fillSwitch)
@@ -178,15 +180,21 @@ $('aisum').onclick = () => askAI('Riassumi in punti brevi cosa c’è in questa 
 $('aisend').onclick = () => $('aiq').value.trim() && askAI($('aiq').value.trim())
 
 // impostazioni
-$('cfg').onclick = async () => {
-  $('adb').checked = prefs.adblock; $('key').value = ''
+const savePrefs = () => localStorage.setItem('wolink.prefs', JSON.stringify(prefs))
+const applyDnd = () => { $('cfg').textContent = prefs.dnd ? '🌙' : '⚙'; $('cfg').title = prefs.dnd ? 'Non disturbare attivo' : 'Impostazioni'; wolink.setDnd(prefs.dnd) }
+async function openSettings() {
+  $('adb').checked = prefs.adblock; $('dock').checked = prefs.dockBadge; $('dndc').checked = prefs.dnd
+  $('login').checked = await wolink.getLogin(); $('key').value = ''; $('rmkey').checked = false
   $('keystate').textContent = (await wolink.aiHasKey()) ? '(salvata)' : '(non impostata)'
   $('cfgdlg').showModal()
 }
+$('cfg').onclick = openSettings
 $('cfgdlg').addEventListener('close', async () => {
   if ($('cfgdlg').returnValue !== 'ok') return
-  prefs.adblock = $('adb').checked; localStorage.setItem('wolink.prefs', JSON.stringify(prefs)); wolink.setAdblock(prefs.adblock)
-  if ($('key').value.trim() && !(await wolink.aiSetKey($('key').value.trim()))) alert('Impossibile cifrare la chiave su questo Mac: non salvata.')
+  Object.assign(prefs, { adblock: $('adb').checked, dockBadge: $('dock').checked, dnd: $('dndc').checked }); savePrefs()
+  wolink.setAdblock(prefs.adblock); wolink.setLogin($('login').checked); applyDnd(); updateBadges()
+  const k = $('rmkey').checked ? '' : $('key').value.trim()
+  if ((k || $('rmkey').checked) && !(await wolink.aiSetKey(k))) alert('Impossibile cifrare la chiave su questo Mac: non modificata.')
 })
 
 // comandi dal menu dell'app
@@ -194,10 +202,13 @@ wolink.onCmd((cmd, n) => {
   if (cmd === 'find') { $('find').hidden = false; $('fin').focus(); $('fin').select() }
   else if (cmd === 'switch') openSwitch()
   else if (cmd === 'ai') { $('ai').hidden = !$('ai').hidden; if (!$('ai').hidden) $('aiq').focus() }
+  else if (cmd === 'settings') openSettings()
+  else if (cmd === 'dnd') { prefs.dnd = !prefs.dnd; savePrefs(); applyDnd() }
   else if (cmd === 'reload') current()?.reload()
   else if (cmd === 'goto' && visible()[n - 1]) select(visible()[n - 1].id)
 })
 
-wolink.setAdblock(prefs.adblock)
+if (wsel && !services.some(s => s.ws === wsel)) wsel = '' // vecchio valore 'all' o workspace sparito
+wolink.setAdblock(prefs.adblock); applyDnd()
 services.forEach(mount); renderBar()
 if (services.length) select(visible().find(s => s.id === active)?.id || visible()[0]?.id || services[0].id)

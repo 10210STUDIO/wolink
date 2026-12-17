@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, session, ipcMain, safeStorage, Menu } = require('electron')
+const { app, BrowserWindow, shell, session, ipcMain, safeStorage, Menu, screen } = require('electron')
 const fs = require('fs')
 const path = require('path')
 const { ElectronBlocker } = require('@ghostery/adblocker-electron')
@@ -6,23 +6,39 @@ const { ElectronBlocker } = require('@ghostery/adblocker-electron')
 // UA da Chrome pulito: WhatsApp e login Google rifiutano quello con "Electron"
 const UA = app.userAgentFallback.replace(/\s(Electron|wolink)\/\S+/gi, '')
 const userFile = n => path.join(app.getPath('userData'), n)
+const partitionOf = id => 'persist:svc-' + id
+const isSvcId = id => typeof id === 'string' && /^[a-z0-9-]{1,36}$/i.test(id)
 
-// --- adblock (liste Ghostery, cache su disco) ---
+// --- adblock (liste Ghostery scaricate al primo avvio, poi in cache su disco) ---
 let blocker = null, adblockOn = true
 const svcSessions = new Set()
 const applyBlock = s => { if (blocker) adblockOn ? blocker.enableBlockingInSession(s) : blocker.disableBlockingInSession(s) }
-const blockerReady = ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
+ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
   path: userFile('adblock.bin'), read: fs.promises.readFile, write: fs.promises.writeFile
 }).then(b => { blocker = b; svcSessions.forEach(applyBlock) }).catch(e => console.error('adblock non disponibile:', e.message))
 ipcMain.on('adblock:set', (_, on) => { adblockOn = !!on; svcSessions.forEach(applyBlock) })
 
-// --- silenzia notifiche per servizio ---
+// --- notifiche: silenzia per servizio + non disturbare globale ---
 const muted = new Set()
+let dnd = false
 ipcMain.on('mute:set', (_, id, on) => {
-  const s = session.fromPartition('persist:svc-' + id)
+  if (!isSvcId(id)) return
+  const s = session.fromPartition(partitionOf(id))
   on ? muted.add(s) : muted.delete(s)
 })
+ipcMain.on('dnd:set', (_, on) => { dnd = !!on })
 ipcMain.on('badge:set', (_, n) => app.setBadgeCount(Math.max(0, n | 0)))
+ipcMain.on('login:set', (_, on) => app.setLoginItemSettings({ openAtLogin: !!on }))
+ipcMain.handle('login:get', () => app.getLoginItemSettings().openAtLogin)
+
+// cancella davvero cookie e dati di un servizio rimosso
+ipcMain.handle('svc:wipe', async (_, id) => {
+  if (!isSvcId(id)) return false
+  const s = session.fromPartition(partitionOf(id))
+  muted.delete(s); svcSessions.delete(s)
+  await s.clearStorageData(); await s.clearCache()
+  return true
+})
 
 // --- chiave API Anthropic cifrata col portachiavi di macOS ---
 const readKey = () => {
@@ -53,16 +69,41 @@ ipcMain.handle('ai:ask', async (_, question, context) => {
   } catch (e) { return { error: String(e) } }
 })
 
+// --- finestra: ricorda posizione, la chiusura nasconde (i servizi restano attivi) ---
+let quitting = false, win = null
+const boundsFile = userFile('window.json')
+function loadBounds() {
+  try {
+    const b = JSON.parse(fs.readFileSync(boundsFile, 'utf8'))
+    const onScreen = screen.getAllDisplays().some(d => {
+      const w = d.workArea; return b.x + 50 >= w.x && b.x + 50 < w.x + w.width && b.y >= w.y && b.y < w.y + w.height
+    })
+    return onScreen ? b : { width: b.width, height: b.height }
+  } catch { return {} }
+}
 function createWindow() {
-  const win = new BrowserWindow({
-    width: 1280, height: 820, minWidth: 700, minHeight: 500,
+  win = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 700, minHeight: 500, ...loadBounds(),
     titleBarStyle: 'hiddenInset', backgroundColor: '#14161a',
     webPreferences: { webviewTag: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') }
   })
   win.loadFile(path.join(__dirname, 'index.html'))
+  win.on('close', e => {
+    if (!quitting && process.platform === 'darwin') { e.preventDefault(); win.hide() }
+    try { fs.writeFileSync(boundsFile, JSON.stringify(win.getBounds())) } catch {}
+  })
+  win.on('closed', () => { win = null })
 }
+const showWindow = () => { if (!win) createWindow(); else { win.show(); win.focus() } }
+app.on('before-quit', () => { quitting = true })
 
 app.on('web-contents-created', (_, wc) => {
+  // la finestra host non deve poter creare webview con preload o node
+  wc.on('will-attach-webview', (e, prefs, params) => {
+    delete prefs.preload
+    prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true
+    if (!/^https:\/\//.test(params.src) || !/^persist:svc-/.test(params.partition || '')) e.preventDefault()
+  })
   if (wc.getType() !== 'webview') return
   wc.setUserAgent(UA)
   svcSessions.add(wc.session); applyBlock(wc.session)
@@ -73,14 +114,21 @@ app.on('web-contents-created', (_, wc) => {
   })
 })
 
-const send = (...a) => BrowserWindow.getFocusedWindow()?.webContents.send('cmd', ...a)
+const send = (...a) => { showWindow(); win?.webContents.send('cmd', ...a) }
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { role: 'appMenu' }, { role: 'editMenu' },
+    { label: app.name, submenu: [
+      { role: 'about' }, { type: 'separator' },
+      { label: 'Impostazioni…', accelerator: 'CmdOrCtrl+,', click: () => send('settings') },
+      { type: 'separator' }, { role: 'services' }, { type: 'separator' },
+      { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }
+    ] },
+    { role: 'editMenu' },
     { label: 'Servizi', submenu: [
       { label: 'Cerca nella pagina', accelerator: 'CmdOrCtrl+F', click: () => send('find') },
       { label: 'Cambio rapido', accelerator: 'CmdOrCtrl+K', click: () => send('switch') },
       { label: 'Assistente AI', accelerator: 'CmdOrCtrl+J', click: () => send('ai') },
+      { label: 'Non disturbare', accelerator: 'CmdOrCtrl+Shift+D', click: () => send('dnd') },
       { label: 'Ricarica servizio', accelerator: 'CmdOrCtrl+R', click: () => send('reload') },
       { type: 'separator' },
       ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ label: 'Servizio ' + n, accelerator: 'CmdOrCtrl+' + n, click: () => send('goto', n) }))
@@ -91,10 +139,10 @@ function buildMenu() {
 }
 
 app.whenReady().then(() => {
-  // notifiche/media concessi solo ai servizi; notifiche negate per i servizi silenziati
+  // notifiche/media concessi solo ai servizi; notifiche negate se silenziati o in "non disturbare"
   app.on('session-created', s => s.setPermissionRequestHandler((_wc, perm, cb) =>
-    cb(['notifications', 'media', 'clipboard-sanitized-write', 'fullscreen'].includes(perm) && !(perm === 'notifications' && muted.has(s)))))
+    cb(['notifications', 'media', 'clipboard-sanitized-write', 'fullscreen'].includes(perm) && !(perm === 'notifications' && (dnd || muted.has(s))))))
   buildMenu(); createWindow()
-  app.on('activate', () => BrowserWindow.getAllWindows().length || createWindow())
+  app.on('activate', showWindow)
 })
 app.on('window-all-closed', () => process.platform === 'darwin' || app.quit())
