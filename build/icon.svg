@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs>
   <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#0E1730"/><stop offset="1" stop-color="#04060E"/>
+    <stop offset="0" stop-color="#0B1228"/><stop offset="1" stop-color="#03040A"/>
   </linearGradient>
   <linearGradient id="rim" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
     <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.03"/><stop offset="1" stop-color="#000000" stop-opacity="0.06"/>
   </linearGradient>
   <clipPath id="body"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
   
-</defs>
+<linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="512" y1="800" x2="232" y2="330"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/><stop offset="0.5" stop-color="#8B5CFF" stop-opacity="0.85"/><stop offset="1" stop-color="#8B5CFF"/></linearGradient><radialGradient id="h0"><stop offset="0" stop-color="#8B5CFF" stop-opacity="0.75"/><stop offset="1" stop-color="#8B5CFF" stop-opacity="0"/></radialGradient><linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="512" y1="800" x2="342" y2="236"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/><stop offset="0.5" stop-color="#3FA0FF" stop-opacity="0.85"/><stop offset="1" stop-color="#3FA0FF"/></linearGradient><radialGradient id="h1"><stop offset="0" stop-color="#3FA0FF" stop-opacity="0.75"/><stop offset="1" stop-color="#3FA0FF" stop-opacity="0"/></radialGradient><linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="512" y1="800" x2="512" y2="196"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/><stop offset="0.5" stop-color="#22E5F0" stop-opacity="0.85"/><stop offset="1" stop-color="#22E5F0"/></linearGradient><radialGradient id="h2"><stop offset="0" stop-color="#22E5F0" stop-opacity="0.75"/><stop offset="1" stop-color="#22E5F0" stop-opacity="0"/></radialGradient><linearGradient id="g3" gradientUnits="userSpaceOnUse" x1="512" y1="800" x2="682" y2="236"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/><stop offset="0.5" stop-color="#3FA0FF" stop-opacity="0.85"/><stop offset="1" stop-color="#3FA0FF"/></linearGradient><radialGradient id="h3"><stop offset="0" stop-color="#3FA0FF" stop-opacity="0.75"/><stop offset="1" stop-color="#3FA0FF" stop-opacity="0"/></radialGradient><linearGradient id="g4" gradientUnits="userSpaceOnUse" x1="512" y1="800" x2="792" y2="330"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/><stop offset="0.5" stop-color="#8B5CFF" stop-opacity="0.85"/><stop offset="1" stop-color="#8B5CFF"/></linearGradient><radialGradient id="h4"><stop offset="0" stop-color="#8B5CFF" stop-opacity="0.75"/><stop offset="1" stop-color="#8B5CFF" stop-opacity="0"/></radialGradient><radialGradient id="core"><stop offset="0" stop-color="#fff"/><stop offset="0.25" stop-color="#9FF3FF" stop-opacity="0.9"/><stop offset="1" stop-color="#22D3EE" stop-opacity="0"/></radialGradient><radialGradient id="bg" cx="0.5" cy="0.8" r="0.6"><stop offset="0" stop-color="#22D3EE" stop-opacity="0.22"/><stop offset="1" stop-color="#22D3EE" stop-opacity="0"/></radialGradient></defs>
 <rect x="100" y="108" width="824" height="824" rx="185" fill="#000" fill-opacity="0.022"/>
 <rect x="98.5" y="109" width="827" height="827" rx="186.5" fill="#000" fill-opacity="0.022"/>
 <rect x="97" y="110" width="830" height="830" rx="188" fill="#000" fill-opacity="0.022"/>
@@ -27,15 +27,5 @@
 <rect x="77.5" y="123" width="869" height="869" rx="207.5" fill="#000" fill-opacity="0.022"/>
 <rect x="76" y="124" width="872" height="872" rx="209" fill="#000" fill-opacity="0.022"/>
 <rect x="74.5" y="125" width="875" height="875" rx="210.5" fill="#000" fill-opacity="0.022"/>
-<g clip-path="url(#body)">
-  <rect x="100" y="100" width="824" height="824" fill="url(#base)"/>
-  <path d="M262 300 C462 300, 520 512, 716 512" fill="none" stroke="#22D3EE" stroke-width="84" stroke-linecap="round"/>
-<path d="M262 512 C462 512, 520 512, 716 512" fill="none" stroke="#22D3EE" stroke-width="84" stroke-linecap="round"/>
-<path d="M262 724 C462 724, 520 512, 716 512" fill="none" stroke="#22D3EE" stroke-width="84" stroke-linecap="round"/>
-  <circle cx="262" cy="300" r="62" fill="#22D3EE"/>
-<circle cx="262" cy="512" r="62" fill="#22D3EE"/>
-<circle cx="262" cy="724" r="62" fill="#22D3EE"/>
-  <circle cx="716" cy="512" r="128" fill="#B6FF3B"/>
-</g>
-<rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="url(#rim)" stroke-width="4"/>
-</svg>
+<g clip-path="url(#body)"><rect x="100" y="100" width="824" height="824" fill="url(#base)"/><rect x="100" y="100" width="824" height="824" fill="url(#bg)"/><path d="M512 800 Q470 500 232 330" fill="none" stroke="url(#g0)" stroke-width="17" stroke-linecap="round"/><circle cx="232" cy="330" r="105" fill="url(#h0)"/><circle cx="232" cy="330" r="38" fill="#8B5CFF"/><circle cx="232" cy="330" r="24" fill="#fff"/><path d="M512 800 Q486 500 342 236" fill="none" stroke="url(#g1)" stroke-width="17" stroke-linecap="round"/><circle cx="342" cy="236" r="105" fill="url(#h1)"/><circle cx="342" cy="236" r="38" fill="#3FA0FF"/><circle cx="342" cy="236" r="24" fill="#fff"/><path d="M512 800 Q512 500 512 196" fill="none" stroke="url(#g2)" stroke-width="17" stroke-linecap="round"/><circle cx="512" cy="196" r="105" fill="url(#h2)"/><circle cx="512" cy="196" r="38" fill="#22E5F0"/><circle cx="512" cy="196" r="24" fill="#fff"/><path d="M512 800 Q538 500 682 236" fill="none" stroke="url(#g3)" stroke-width="17" stroke-linecap="round"/><circle cx="682" cy="236" r="105" fill="url(#h3)"/><circle cx="682" cy="236" r="38" fill="#3FA0FF"/><circle cx="682" cy="236" r="24" fill="#fff"/><path d="M512 800 Q554 500 792 330" fill="none" stroke="url(#g4)" stroke-width="17" stroke-linecap="round"/><circle cx="792" cy="330" r="105" fill="url(#h4)"/><circle cx="792" cy="330" r="38" fill="#8B5CFF"/><circle cx="792" cy="330" r="24" fill="#fff"/><circle cx="512" cy="800" r="210" fill="url(#core)"/><circle cx="512" cy="800" r="44" fill="#fff"/></g>
+<rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="url(#rim)" stroke-width="4"/></svg>
