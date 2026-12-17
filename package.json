@@ -1,0 +1,17 @@
+{
+  "name": "wolink",
+  "productName": "Wolink",
+  "version": "0.1.0",
+  "description": "Tutti i tuoi account di messaggistica in una sola finestra",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "npx -y @electron/packager . Wolink --platform=darwin --arch=arm64 --out=dist --overwrite --ignore=^/dist --app-bundle-id=com.wolink.app"
+  },
+  "devDependencies": {
+    "electron": "^45.8.0"
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3"
+  }
+}

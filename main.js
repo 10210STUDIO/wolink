@@ -1,0 +1,100 @@
+const { app, BrowserWindow, shell, session, ipcMain, safeStorage, Menu } = require('electron')
+const fs = require('fs')
+const path = require('path')
+const { ElectronBlocker } = require('@ghostery/adblocker-electron')
+
+// UA da Chrome pulito: WhatsApp e login Google rifiutano quello con "Electron"
+const UA = app.userAgentFallback.replace(/\s(Electron|wolink)\/\S+/gi, '')
+const userFile = n => path.join(app.getPath('userData'), n)
+
+// --- adblock (liste Ghostery, cache su disco) ---
+let blocker = null, adblockOn = true
+const svcSessions = new Set()
+const applyBlock = s => { if (blocker) adblockOn ? blocker.enableBlockingInSession(s) : blocker.disableBlockingInSession(s) }
+const blockerReady = ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
+  path: userFile('adblock.bin'), read: fs.promises.readFile, write: fs.promises.writeFile
+}).then(b => { blocker = b; svcSessions.forEach(applyBlock) }).catch(e => console.error('adblock non disponibile:', e.message))
+ipcMain.on('adblock:set', (_, on) => { adblockOn = !!on; svcSessions.forEach(applyBlock) })
+
+// --- silenzia notifiche per servizio ---
+const muted = new Set()
+ipcMain.on('mute:set', (_, id, on) => {
+  const s = session.fromPartition('persist:svc-' + id)
+  on ? muted.add(s) : muted.delete(s)
+})
+ipcMain.on('badge:set', (_, n) => app.setBadgeCount(Math.max(0, n | 0)))
+
+// --- chiave API Anthropic cifrata col portachiavi di macOS ---
+const readKey = () => {
+  try { return safeStorage.decryptString(Buffer.from(fs.readFileSync(userFile('ai.key'), 'utf8'), 'base64')) } catch { return '' }
+}
+ipcMain.handle('ai:hasKey', () => !!readKey())
+ipcMain.handle('ai:setKey', (_, k) => {
+  if (!safeStorage.isEncryptionAvailable()) return false
+  if (!k) { fs.rmSync(userFile('ai.key'), { force: true }); return true }
+  fs.writeFileSync(userFile('ai.key'), safeStorage.encryptString(k).toString('base64'), { mode: 0o600 })
+  return true
+})
+ipcMain.handle('ai:ask', async (_, question, context) => {
+  const key = readKey()
+  if (!key) return { error: 'Manca la chiave API: aprila da Impostazioni.' }
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-5-5', max_tokens: 1024,
+        system: "Sei l'assistente di Wolink. Rispondi in italiano, in modo breve, usando solo il testo della pagina fornito.",
+        messages: [{ role: 'user', content: `Testo della pagina:\n${String(context).slice(0, 20000)}\n\nRichiesta: ${question}` }]
+      })
+    })
+    const j = await r.json()
+    return r.ok ? { text: j.content.map(c => c.text || '').join('') } : { error: j.error?.message || 'HTTP ' + r.status }
+  } catch (e) { return { error: String(e) } }
+})
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 700, minHeight: 500,
+    titleBarStyle: 'hiddenInset', backgroundColor: '#14161a',
+    webPreferences: { webviewTag: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') }
+  })
+  win.loadFile(path.join(__dirname, 'index.html'))
+}
+
+app.on('web-contents-created', (_, wc) => {
+  if (wc.getType() !== 'webview') return
+  wc.setUserAgent(UA)
+  svcSessions.add(wc.session); applyBlock(wc.session)
+  // target=_blank e window.open: link esterni nel browser di sistema
+  wc.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+})
+
+const send = (...a) => BrowserWindow.getFocusedWindow()?.webContents.send('cmd', ...a)
+function buildMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' }, { role: 'editMenu' },
+    { label: 'Servizi', submenu: [
+      { label: 'Cerca nella pagina', accelerator: 'CmdOrCtrl+F', click: () => send('find') },
+      { label: 'Cambio rapido', accelerator: 'CmdOrCtrl+K', click: () => send('switch') },
+      { label: 'Assistente AI', accelerator: 'CmdOrCtrl+J', click: () => send('ai') },
+      { label: 'Ricarica servizio', accelerator: 'CmdOrCtrl+R', click: () => send('reload') },
+      { type: 'separator' },
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ label: 'Servizio ' + n, accelerator: 'CmdOrCtrl+' + n, click: () => send('goto', n) }))
+    ] },
+    { label: 'Vista', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
+    { role: 'windowMenu' }
+  ]))
+}
+
+app.whenReady().then(() => {
+  // notifiche/media concessi solo ai servizi; notifiche negate per i servizi silenziati
+  app.on('session-created', s => s.setPermissionRequestHandler((_wc, perm, cb) =>
+    cb(['notifications', 'media', 'clipboard-sanitized-write', 'fullscreen'].includes(perm) && !(perm === 'notifications' && muted.has(s)))))
+  buildMenu(); createWindow()
+  app.on('activate', () => BrowserWindow.getAllWindows().length || createWindow())
+})
+app.on('window-all-closed', () => process.platform === 'darwin' || app.quit())
