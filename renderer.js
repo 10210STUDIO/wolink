@@ -23,7 +23,7 @@ const current = () => $('wv-' + active)
 function updateBadges() {
   let total = 0
   for (const s of services) {
-    const n = counts[s.id] || 0, b = $('b-' + s.id)
+    const n = counts[s.id] || 0, b = nodes.get(s.id).badge
     b.textContent = n > 99 ? '99+' : n || ''; b.hidden = !n; b.classList.toggle('muted', !!s.muted)
     if (!s.muted) total += n
   }
@@ -65,7 +65,7 @@ function mount(s) {
   wv.addEventListener('page-favicon-updated', e => { s.icon = e.favicons[0]; save(); setIcon(s.icon) })
   wv.addEventListener('dom-ready', () => { wv.ready = true; wv.setAudioMuted(!!s.muted) })
   $('views').append(wv)
-  nodes.set(s.id, { btn, wv })
+  nodes.set(s.id, { btn, wv, badge: bdg })
   wolink.setMuted(s.id, !!s.muted)
 }
 
@@ -84,6 +84,7 @@ async function remove(id) {
   renderBar()
   if (active === id) visible()[0] ? select(visible()[0].id) : ($('empty').hidden = false)
   // prima si distrugge la pagina, poi si cancellano cookie e cache: altrimenti potrebbe riscriverli
+  await new Promise(r => setTimeout(r, 300))
   try { if (!(await wolink.wipe(id))) throw new Error('wipe rifiutato') } catch (e) { alert('Servizio rimosso, ma non sono riuscito a cancellare i suoi dati di accesso: ' + e.message) }
 }
 
@@ -95,7 +96,7 @@ function add(name, url, ws) {
 
 // piccola finestra di input (prompt() non esiste in Electron)
 function ask(title, value = '') {
-  $('qt').textContent = title; $('qin').value = value; $('qdlg').showModal()
+  $('qt').textContent = title; $('qin').value = value; $('qdlg').returnValue = ''; $('qdlg').showModal()
   return new Promise(res => $('qdlg').addEventListener('close', () => res($('qdlg').returnValue === 'ok' ? $('qin').value.trim() : null), { once: true }))
 }
 
@@ -131,7 +132,7 @@ for (const n of Object.keys(PRESETS)) {
 }
 $('add').onclick = () => {
   preset = null; $('cname').value = $('curl').value = ''; $('cws').value = wsel
-  document.querySelectorAll('#presets .sel').forEach(x => x.classList.remove('sel')); $('dlg').showModal()
+  document.querySelectorAll('#presets .sel').forEach(x => x.classList.remove('sel')); $('dlg').returnValue = ''; $('dlg').showModal()
 }
 $('dlg').addEventListener('close', () => {
   if ($('dlg').returnValue !== 'ok') return
@@ -188,7 +189,7 @@ async function openSettings() {
   $('adb').checked = prefs.adblock; $('dock').checked = prefs.dockBadge; $('dndc').checked = prefs.dnd
   $('login').checked = await wolink.getLogin(); $('key').value = ''; $('rmkey').checked = false
   $('keystate').textContent = (await wolink.aiHasKey()) ? '(salvata)' : '(non impostata)'
-  $('cfgdlg').showModal()
+  $('cfgdlg').returnValue = ''; $('cfgdlg').showModal()
 }
 $('cfg').onclick = openSettings
 $('cfgdlg').addEventListener('close', async () => {
