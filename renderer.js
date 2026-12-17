@@ -270,4 +270,7 @@ wolink.onCmd((cmd, n) => {
 if (wsel && !workspaces().includes(wsel)) wsel = '' // vecchio valore 'all' o workspace sparito
 wolink.setAdblock(prefs.adblock); applyDnd()
 services.forEach(mount); renderBar()
-if (services.length) select(visible().find(s => s.id === active)?.id || visible()[0]?.id || services[0].id)
+{ // all'avvio: il servizio attivo se è visibile, altrimenti il primo visibile, altrimenti stato vuoto (anche in un workspace vuoto)
+  const first = visible().find(s => s.id === active) || visible()[0]
+  first ? select(first.id) : syncView()
+}
