@@ -9,10 +9,10 @@
   <button id="add" title="Aggiungi servizio">+</button>
   <button id="cfg" title="Impostazioni">⚙</button>
 </aside>
-<main id="views">
+<div id="stage"><main id="views">
   <div id="empty">Aggiungi il primo servizio con <b>+</b></div>
   <div id="find" hidden><input id="fin" placeholder="Cerca nella pagina (Invio = avanti, Maiusc+Invio = indietro)"></div>
-</main>
+</main></div>
 <aside id="ai" hidden>
   <h4>Assistente AI <small>(⌘J)</small></h4>
   <pre id="aiout">Chiedi qualcosa sulla pagina aperta.</pre>
@@ -51,6 +51,8 @@
 
 <dialog id="cfgdlg"><form method="dialog">
   <h3>Impostazioni</h3>
+  <label>Aspetto</label>
+  <select id="skin"></select>
   <label class="chk"><input type="checkbox" id="adb"> Blocca pubblicità e tracker</label>
   <label class="chk"><input type="checkbox" id="dock"> Mostra i non letti sull'icona del Dock</label>
   <label class="chk"><input type="checkbox" id="dndc"> Non disturbare (⌘⇧D): nessuna notifica</label>

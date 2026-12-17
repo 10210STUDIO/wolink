@@ -8,7 +8,9 @@ const PRESETS = {
 const $ = id => document.getElementById(id)
 const store = (k, d) => JSON.parse(localStorage.getItem(k) || d)
 let services = store('wolink.services', '[]') // {id,name,url,ws,muted,icon}
-const prefs = { adblock: true, dockBadge: true, dnd: false, ...store('wolink.prefs', '{}') }
+const SKINS = [['lanterna', 'Lanterna'], ['banco', 'Banco'], ['resina', 'Resina'], ['scrittoio', 'Scrittoio']]
+const prefs = { adblock: true, dockBadge: true, dnd: false, skin: 'lanterna', ...store('wolink.prefs', '{}') }
+const applySkin = id => { document.body.dataset.skin = SKINS.some(s => s[0] === id) ? id : SKINS[0][0] }
 let active = localStorage.getItem('wolink.active')
 let wsel = localStorage.getItem('wolink.ws') || '' // '' = tutti i workspace
 const nodes = new Map(), counts = {}
@@ -226,13 +228,16 @@ const savePrefs = () => localStorage.setItem('wolink.prefs', JSON.stringify(pref
 const applyDnd = () => { $('cfg').textContent = prefs.dnd ? '🌙' : '⚙'; $('cfg').title = prefs.dnd ? 'Non disturbare attivo' : 'Impostazioni'; wolink.setDnd(prefs.dnd) }
 async function openSettings() {
   $('adb').checked = prefs.adblock; $('dock').checked = prefs.dockBadge; $('dndc').checked = prefs.dnd
-  $('login').checked = await wolink.getLogin(); $('key').value = ''; $('rmkey').checked = false
+  $('skin').value = prefs.skin; $('login').checked = await wolink.getLogin(); $('key').value = ''; $('rmkey').checked = false
   $('keystate').textContent = (await wolink.aiHasKey()) ? '(salvata)' : '(non impostata)'
   $('cfgdlg').returnValue = ''; $('cfgdlg').showModal()
 }
+$('skin').replaceChildren(...SKINS.map(([v, n]) => el('option', { value: v, textContent: n })))
+$('skin').onchange = () => applySkin($('skin').value) // anteprima dal vivo
 $('cfg').onclick = openSettings
 $('cfgdlg').addEventListener('close', async () => {
-  if ($('cfgdlg').returnValue !== 'ok') return
+  if ($('cfgdlg').returnValue !== 'ok') return applySkin(prefs.skin) // annullato: torna alla skin salvata
+  prefs.skin = $('skin').value; applySkin(prefs.skin)
   Object.assign(prefs, { adblock: $('adb').checked, dockBadge: $('dock').checked, dnd: $('dndc').checked }); savePrefs()
   wolink.setAdblock(prefs.adblock); wolink.setLogin($('login').checked); applyDnd(); updateBadges()
   const k = $('rmkey').checked ? '' : $('key').value.trim()
@@ -252,6 +257,6 @@ wolink.onCmd((cmd, n) => {
 })
 
 if (wsel && !services.some(s => s.ws === wsel)) wsel = '' // vecchio valore 'all' o workspace sparito
-wolink.setAdblock(prefs.adblock); applyDnd()
+applySkin(prefs.skin); wolink.setAdblock(prefs.adblock); applyDnd()
 services.forEach(mount); renderBar()
 if (services.length) select(visible().find(s => s.id === active)?.id || visible()[0]?.id || services[0].id)
