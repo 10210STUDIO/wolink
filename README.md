@@ -5,7 +5,8 @@ Codice originale: non è derivato da altre app e non è affiliato a nessuna.
 
 ## Cosa fa
 
-- Signal e iMessage (che non hanno versione web) sono scorciatoie che aprono l'app installata sul Mac, senza badge.
+- **Signal integrato**: Wolink si collega come dispositivo aggiuntivo (QR dal telefono) e mostra chat, messaggi, badge e notifiche. Il protocollo lo gestisce [`signal-cli`](https://github.com/AsamK/signal-cli) (GPL-3.0), avviato come processo separato: serve `brew install signal-cli`. Lo storico è salvato in locale, cifrato col portachiavi di macOS, e parte dal momento del collegamento. Per ora solo testo: gli allegati sono segnalati ma non scaricati.
+- iMessage (senza versione web) è una scorciatoia che apre l'app Messaggi.
 - Un servizio per ogni account, scelto da un catalogo di oltre 180 servizi con ricerca (WhatsApp, Slack, Gmail, Notion, ChatGPT, …) o con URL personalizzato, ognuno con **sessione isolata** (`persist:svc-<id>`): cookie e login non si mescolano.
 - **Workspace** personalizzabili (nome, emoji, colore) e 4 **aspetti** grafici (Impostazioni ⌘,).
 - Badge dei non letti sul Dock, notifiche, **Non disturbare** globale e silenzio per servizio.

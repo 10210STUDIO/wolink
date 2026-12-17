@@ -17,7 +17,7 @@ let wsmeta = Object.assign(Object.create(null), store('wolink.wsmeta', '{}')) //
 const saveMeta = () => localStorage.setItem('wolink.wsmeta', JSON.stringify(wsmeta))
 const ensureWs = n => { if (n && !(n in wsmeta)) { wsmeta[n] = {}; saveMeta() } } // un workspace creato da Aggiungi/Sposta sopravvive anche vuoto
 const workspaces = () => [...new Set([...Object.keys(wsmeta), ...services.map(s => s.ws).filter(Boolean)])]
-const current = () => $('wv-' + active)
+const current = () => { const e = $('wv-' + active); return e?.tagName === 'WEBVIEW' ? e : null } // i pannelli nativi (Signal) non sono webview
 
 
 function updateBadges() {
@@ -36,7 +36,8 @@ function syncView() {
   if (pages().some(s => s.id === active)) return
   if (pages()[0]) return select(pages()[0].id)
   active = null
-  document.querySelectorAll('.svc,webview').forEach(el => el.classList.remove('on'))
+  document.querySelectorAll('.svc,webview,.sigpane').forEach(el => el.classList.remove('on'))
+  nodes.forEach(n => n.sig?.show(false))
   $('empty').hidden = false; $('find').hidden = true
 }
 
@@ -71,6 +72,10 @@ function mount(s) {
     save(); renderBar()
   }
   if (s.app) { nodes.set(s.id, { btn, wv: null, badge: bdg }); return }
+  if (s.native === 'signal') {
+    const sig = createSignalPane(s, { setUnread: n => { counts[s.id] = n; updateBadges() }, error: m => alert(m), focus: () => select(s.id) })
+    $('views').append(sig.el); nodes.set(s.id, { btn, wv: null, badge: bdg, sig }); wolink.sig.muted(!!s.muted); return
+  }
   const wv = document.createElement('webview')
   wv.id = 'wv-' + s.id; wv.src = s.url
   wv.setAttribute('webpreferences', 'backgroundThrottling=no') // la finestra nascosta non deve rallentare le chat
@@ -85,18 +90,20 @@ function mount(s) {
 
 function select(id) {
   active = id; localStorage.setItem('wolink.active', id)
-  document.querySelectorAll('.svc,webview').forEach(el => el.classList.toggle('on', el.id.endsWith('-' + id)))
+  document.querySelectorAll('.svc,webview,.sigpane').forEach(el => el.classList.toggle('on', el.id.endsWith('-' + id)))
+  nodes.forEach((n, k) => n.sig?.show(k === id))
   $('empty').hidden = true
   current()?.focus()
 }
 
 async function remove(id) {
   services = services.filter(s => s.id !== id); save()
-  const { btn, wv } = nodes.get(id); btn.remove(); wv?.remove(); nodes.delete(id)
+  const { btn, wv, sig } = nodes.get(id); btn.remove(); wv?.remove(); sig?.el.remove(); nodes.delete(id)
   delete counts[id]; updateBadges()
   if (wsel && !visible().length) wsel = ''
   renderBar()
   if (active === id) pages()[0] ? select(pages()[0].id) : ($('empty').hidden = false)
+  if (sig) await sig.unlink()
   // prima si distrugge la pagina, poi si cancellano cookie e cache: altrimenti potrebbe riscriverli
   await new Promise(r => setTimeout(r, 300))
   try { if (!(await wolink.wipe(id))) throw new Error('wipe rifiutato') } catch (e) { alert('Servizio rimosso, ma non sono riuscito a cancellare i suoi dati di accesso: ' + e.message) }
@@ -105,6 +112,12 @@ async function remove(id) {
 async function openNative(key) {
   const err = await wolink.openApp(key)
   if (err) alert(err)
+}
+
+function addNative(name, ws) {
+  if (services.some(s => s.native === NATIVE[name])) return alert(name + ' è già nella barra')
+  const s = { id: crypto.randomUUID().slice(0, 8), name, native: NATIVE[name], ws: ws || '' }
+  services.push(s); ensureWs(s.ws); save(); mount(s); renderBar(); select(s.id)
 }
 
 function addApp(name, ws) {
@@ -128,10 +141,10 @@ function ask(title, value = '') {
 function menu(e, s) {
   const items = [
     [s.muted ? 'Riattiva notifiche' : 'Silenzia', () => {
-      s.muted = !s.muted; save(); wolink.setMuted(s.id, s.muted)
+      s.muted = !s.muted; save(); wolink.setMuted(s.id, s.muted); if (s.native) wolink.sig.muted(s.muted)
       const n = nodes.get(s.id); n.btn.classList.toggle('muted', s.muted); n.wv?.ready && n.wv.setAudioMuted(s.muted); updateBadges()
     }],
-    ...(s.app ? [] : [['Ricarica', () => nodes.get(s.id).wv.reload()]]),
+    ...(s.app || s.native ? [] : [['Ricarica', () => nodes.get(s.id).wv.reload()]]),
     ['Rinomina…', async () => { const n = await ask('Nome del servizio', s.name); if (n) { s.name = n; save(); nodes.get(s.id).btn.title = n; nodes.get(s.id).btn.firstElementChild.tagName === 'SPAN' && (nodes.get(s.id).btn.firstElementChild.textContent = n[0].toUpperCase()) } }],
     ['Sposta in workspace…', async () => { const w = await ask('Workspace (vuoto = nessuno)', s.ws); if (w !== null) { s.ws = w; ensureWs(w); save(); syncView() } }],
     ['Rimuovi', () => { if (confirm(`Rimuovere ${s.name} e i suoi dati di accesso?`)) remove(s.id) }]
@@ -189,7 +202,7 @@ $('wsdlg').addEventListener('close', () => {
 
 // aggiungi
 let preset = null
-for (const n of [...Object.keys(PRESETS), ...APPS].sort((a, b) => a.localeCompare(b, 'it', { sensitivity: 'base' }))) {
+for (const n of [...Object.keys(PRESETS), ...APPS, ...Object.keys(NATIVE)].sort((a, b) => a.localeCompare(b, 'it', { sensitivity: 'base' }))) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = APPS.includes(n) ? n + ' ↗' : n; b.title = APPS.includes(n) ? 'Apre l\'app installata sul Mac (senza badge)' : ''
   b.onclick = () => { preset = n; document.querySelectorAll('#presets button').forEach(x => x.classList.toggle('sel', x === b)); $('cname').value = $('curl').value = '' }
   $('presets').append(b)
@@ -206,7 +219,8 @@ $('add').onclick = () => {
 $('dlg').addEventListener('close', () => {
   if ($('dlg').returnValue !== 'ok') return
   const ws = $('cws').value.trim()
-  if (APPS.includes(preset)) addApp(preset, ws)
+  if (NATIVE[preset]) addNative(preset, ws)
+  else if (APPS.includes(preset)) addApp(preset, ws)
   else if (preset) add(preset, PRESETS[preset], ws)
   else if ($('cname').value.trim()) add($('cname').value.trim(), $('curl').value.trim(), ws)
 })
@@ -287,6 +301,7 @@ wolink.onCmd((cmd, n) => {
 
 if (wsel && !workspaces().includes(wsel)) wsel = '' // vecchio valore 'all' o workspace sparito
 applySkin(prefs.skin); wolink.setAdblock(prefs.adblock); applyDnd()
+services.forEach(s => { if (s.app === 'Signal') { delete s.app; s.native = 'signal' } }) // la scorciatoia 0.3.0 diventa il Signal integrato
 services.forEach(mount); renderBar()
 { // all'avvio: il servizio attivo se è visibile, altrimenti il primo visibile, altrimenti stato vuoto (anche in un workspace vuoto)
   const first = pages().find(s => s.id === active) || pages()[0]

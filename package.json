@@ -13,6 +13,7 @@
     "electron": "^45.8.0"
   },
   "dependencies": {
-    "@ghostery/adblocker-electron": "^2.20.3"
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "qrcode": "^1.5.4"
   }
 }

@@ -1,0 +1,219 @@
+// Signal dentro Wolink: Wolink si collega come dispositivo secondario (come Signal Desktop) usando
+// `signal-cli`, avviato come processo separato in modalità JSON-RPC. Qui ci sono solo il processo,
+// lo storico locale e gli IPC: la cifratura e il protocollo li fa signal-cli.
+const { app, ipcMain, safeStorage, Notification } = require('electron')
+const { spawn, execFile } = require('child_process')
+const fs = require('fs')
+const path = require('path')
+const QR = require('qrcode')
+
+const MAX_MSGS = 500 // messaggi tenuti per chat
+const BIN_CANDIDATES = [process.env.WOLINK_SIGNAL_CLI, '/opt/homebrew/bin/signal-cli', '/usr/local/bin/signal-cli', '/opt/local/bin/signal-cli'].filter(Boolean)
+const ENV = { ...process.env, PATH: ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', process.env.PATH || ''].join(':') }
+
+module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
+  const dir = path.join(app.getPath('userData'), 'signal-cli')
+  const storeFile = path.join(app.getPath('userData'), 'signal-chats.bin')
+  const bin = BIN_CANDIDATES.find(p => fs.existsSync(p)) || ''
+  const st = { status: bin ? 'unlinked' : 'nobin', account: '', qr: '', error: '' }
+  let proc = null, linkProc = null, stopping = false, restarts = 0, nextId = 1
+  const pending = new Map()
+  let chats = {}            // key -> {key,title,group,unread,ts,msgs:[]}
+  let names = {}            // key -> titolo noto (rubrica e gruppi)
+  let viewing = null, muted = false, saveTimer = null
+
+  // --- storico locale: cifrato col portachiavi di macOS; senza cifratura resta solo in memoria ---
+  const canStore = () => { try { return safeStorage.isEncryptionAvailable() } catch { return false } }
+  function load() {
+    try { if (canStore()) chats = JSON.parse(safeStorage.decryptString(fs.readFileSync(storeFile))) } catch { chats = {} }
+  }
+  function save() {
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => { try { if (canStore()) fs.writeFileSync(storeFile, safeStorage.encryptString(JSON.stringify(chats)), { mode: 0o600 }) } catch {} }, 800)
+  }
+  const emit = () => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('sig:event') }
+
+  const unreadTotal = () => Object.values(chats).reduce((n, c) => n + (c.unread || 0), 0)
+  const view = () => ({
+    status: st.status, account: st.account, qr: st.qr, error: st.error, total: unreadTotal(), canStore: canStore(),
+    chats: Object.values(chats).sort((a, b) => b.ts - a.ts).map(c => ({
+      key: c.key, title: c.title, group: !!c.group, unread: c.unread || 0, ts: c.ts,
+      last: c.msgs.length ? (c.msgs[c.msgs.length - 1].text || (c.msgs[c.msgs.length - 1].att?.length ? '📎 allegato' : '')) : ''
+    })),
+    contacts: Object.entries(names).filter(([k]) => !chats[k]).map(([key, title]) => ({ key, title, group: key.startsWith('g:') }))
+      .sort((a, b) => a.title.localeCompare(b.title, 'it', { sensitivity: 'base' }))
+  })
+  const setStatus = (status, error = '') => { st.status = status; st.error = error; emit() }
+
+  // --- processo JSON-RPC ---
+  function rpc(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      if (!proc) return reject(new Error('Signal non è collegato'))
+      const id = String(nextId++)
+      const t = setTimeout(() => { pending.delete(id); reject(new Error('timeout')) }, 30000)
+      pending.set(id, { resolve: v => { clearTimeout(t); resolve(v) }, reject: e => { clearTimeout(t); reject(e) } })
+      proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params, id }) + '\n')
+    })
+  }
+
+  function handleLine(line) {
+    let m; try { m = JSON.parse(line) } catch { return }
+    if (m.id != null && pending.has(String(m.id))) {
+      const p = pending.get(String(m.id)); pending.delete(String(m.id))
+      return m.error ? p.reject(new Error(m.error.message || 'errore')) : p.resolve(m.result)
+    }
+    if (m.method === 'receive') {
+      const env = m.params?.envelope || m.params?.result?.envelope
+      if (env) onEnvelope(env)
+    }
+  }
+
+  function startDaemon() {
+    if (proc || !st.account) return
+    stopping = false
+    const p = spawn(bin, ['-d', dir, '-a', st.account, 'jsonRpc'], { env: ENV, stdio: ['pipe', 'pipe', 'pipe'] })
+    proc = p
+    let buf = '', errTail = ''
+    p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { handleLine(buf.slice(0, i).trim()); buf = buf.slice(i + 1) } })
+    p.stderr.on('data', d => { errTail = (errTail + d).slice(-400) })
+    p.on('error', e => { proc = null; setStatus('error', 'Impossibile avviare signal-cli: ' + e.message) })
+    p.on('exit', code => {
+      if (proc === p) proc = null
+      for (const x of pending.values()) x.reject(new Error('Signal si è interrotto'))
+      pending.clear()
+      if (stopping) return
+      if (restarts < 3) { restarts++; setStatus('connecting'); setTimeout(startDaemon, 3000 * restarts) }
+      else setStatus('error', `signal-cli si è fermato (codice ${code}). ${errTail.trim().split('\n').pop() || ''}`)
+    })
+    setStatus('connecting')
+    setTimeout(async () => { // se dopo 2 s è ancora vivo, è collegato
+      if (proc !== p) return
+      restarts = 0; setStatus('ready')
+      try { await rpc('sendSyncRequest') } catch {}
+      setTimeout(refreshNames, 4000); refreshNames()
+    }, 2000)
+  }
+
+  async function refreshNames() {
+    try {
+      for (const c of (await rpc('listContacts')) || []) {
+        const key = 'p:' + (c.number || c.uuid); if (!c.number && !c.uuid) continue
+        const nm = c.nickName || [c.givenName, c.familyName].filter(Boolean).join(' ') || c.name || [c.profile?.givenName, c.profile?.familyName].filter(Boolean).join(' ') || c.number
+        names[key] = nm; if (chats[key]) chats[key].title = nm
+      }
+      for (const g of (await rpc('listGroups')) || []) {
+        if (!g.id) continue
+        const key = 'g:' + g.id, nm = g.name || 'Gruppo'
+        names[key] = nm; if (chats[key]) chats[key].title = nm
+      }
+      delete names['p:' + st.account]
+      save(); emit()
+    } catch {}
+  }
+
+  // --- messaggi in arrivo / sincronizzati dal telefono ---
+  function onEnvelope(env) {
+    const sm = env.syncMessage?.sentMessage, m = env.dataMessage || sm
+    if (!m) return
+    const out = !!sm, g = m.groupInfo?.groupId
+    const peer = out ? (sm.destinationNumber || sm.destination || sm.destinationUuid) : (env.sourceNumber || env.source || env.sourceUuid)
+    if (!g && !peer) return
+    const att = (m.attachments || []).map(a => a.filename || a.contentType || 'allegato')
+    const text = typeof m.message === 'string' ? m.message : ''
+    if (!text && !att.length) return // reazioni, ricevute, cancellazioni: non sono messaggi
+    const key = g ? 'g:' + g : 'p:' + peer
+    const c = chats[key] ||= { key, group: !!g, title: names[key] || (g ? 'Gruppo' : (!out && env.sourceName) || peer), unread: 0, ts: 0, msgs: [] }
+    if (!g && !out && env.sourceName && !names[key]) c.title = env.sourceName
+    const ts = m.timestamp || env.timestamp || Date.now()
+    const id = `${ts}:${out ? 'me' : peer}`
+    if (c.msgs.some(x => x.id === id)) return
+    c.msgs.push({ id, ts, out, from: out ? '' : (env.sourceName || env.sourceNumber || ''), text, att })
+    c.msgs.sort((a, b) => a.ts - b.ts); if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS)
+    c.ts = Math.max(c.ts, ts)
+    const w = getWin(), looking = viewing === key && w && w.isVisible() && w.isFocused()
+    if (!out && !looking) {
+      c.unread = (c.unread || 0) + 1
+      if (!muted && canNotify() && Notification.isSupported()) {
+        const n = new Notification({ title: c.title, body: text || '📎 allegato', silent: false })
+        n.on('click', () => { showWindow(); w?.webContents.send('sig:open', key) })
+        n.show()
+      }
+    }
+    save(); emit()
+  }
+
+  // --- collegamento (QR) ---
+  function startLink() {
+    if (linkProc) return
+    st.qr = ''; setStatus('linking')
+    const p = spawn(bin, ['-d', dir, 'link', '-n', 'Wolink'], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] })
+    linkProc = p
+    let buf = '', err = ''
+    p.stdout.on('data', async d => {
+      buf += d
+      const mm = buf.match(/sgnl:\/\/linkdevice\?\S+/)
+      if (mm && !st.qr) { try { st.qr = await QR.toDataURL(mm[0], { margin: 1, width: 320 }); emit() } catch (e) { setStatus('error', 'QR non generato: ' + e.message) } }
+    })
+    p.stderr.on('data', d => { err = (err + d).slice(-400) })
+    p.on('error', e => { linkProc = null; setStatus('error', e.message) })
+    p.on('exit', code => {
+      if (linkProc !== p) return
+      linkProc = null
+      if (code === 0) detectAccount(true)
+      else if (st.status === 'linking') setStatus('unlinked', code === null ? '' : 'Collegamento non riuscito o scaduto. ' + err.trim().split('\n').pop())
+    })
+  }
+  const cancelLink = () => { const p = linkProc; linkProc = null; p?.kill(); if (st.status === 'linking') { st.qr = ''; setStatus('unlinked') } }
+
+  function detectAccount(afterLink) {
+    execFile(bin, ['-d', dir, '-o', 'json', 'listAccounts'], { env: ENV, timeout: 20000 }, (e, out) => {
+      let acc = ''
+      try { acc = JSON.parse(out)[0]?.number || '' } catch {}
+      if (!acc) return afterLink ? setStatus('error', 'Collegamento riuscito ma account non trovato') : undefined
+      st.account = acc; st.qr = ''
+      startDaemon()
+    })
+  }
+
+  function stopDaemon() { stopping = true; const p = proc; proc = null; p?.kill() }
+
+  async function unlink() {
+    cancelLink(); stopDaemon()
+    await new Promise(r => execFile(bin, ['-d', dir, '-a', st.account, 'deleteLocalAccountData', '--ignore-registered'], { env: ENV, timeout: 20000 }, () => r()))
+    fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(storeFile, { force: true })
+    chats = {}; names = {}; st.account = ''; st.qr = ''; setStatus('unlinked')
+  }
+
+  // --- IPC ---
+  ipcMain.handle('sig:state', () => view())
+  ipcMain.handle('sig:msgs', (_, key) => chats[key]?.msgs || [])
+  ipcMain.handle('sig:link', () => { if (bin && st.status !== 'ready') startLink() })
+  ipcMain.handle('sig:cancel', () => cancelLink())
+  ipcMain.handle('sig:unlink', () => unlink())
+  ipcMain.handle('sig:retry', () => { restarts = 0; if (st.account) startDaemon(); else detectAccount(true) })
+  ipcMain.on('sig:muted', (_, on) => { muted = !!on })
+  ipcMain.on('sig:view', (_, key) => {
+    viewing = typeof key === 'string' ? key : null
+    if (viewing && chats[viewing]?.unread) { chats[viewing].unread = 0; save(); emit() }
+  })
+  ipcMain.handle('sig:send', async (_, key, text) => {
+    text = String(text || '').trim()
+    if (!text || typeof key !== 'string') return { error: 'messaggio vuoto' }
+    if (st.status !== 'ready') return { error: 'Signal non è collegato' }
+    try {
+      const params = key.startsWith('g:') ? { groupId: key.slice(2), message: text } : key.startsWith('p:') ? { recipient: [key.slice(2)], message: text } : null
+      if (!params) return { error: 'chat non valida' }
+      const r = await rpc('send', params)
+      const ts = r?.timestamp || Date.now()
+      const c = chats[key] ||= { key, group: key.startsWith('g:'), title: names[key] || key.slice(2), unread: 0, ts: 0, msgs: [] }
+      c.msgs.push({ id: `${ts}:me`, ts, out: true, from: '', text, att: [] }); c.ts = Math.max(c.ts, ts)
+      if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS)
+      save(); emit()
+      return { ok: true }
+    } catch (e) { return { error: e.message } }
+  })
+
+  load()
+  if (bin) detectAccount(false) // se esiste già un account collegato, parte da solo
+  app.on('before-quit', () => { clearTimeout(saveTimer); try { if (canStore()) fs.writeFileSync(storeFile, safeStorage.encryptString(JSON.stringify(chats)), { mode: 0o600 }) } catch {}; stopDaemon(); linkProc?.kill() })
+}

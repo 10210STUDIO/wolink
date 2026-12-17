@@ -38,6 +38,37 @@ small{font-size:12px;line-height:1.35;color:var(--t3);font-weight:400}
 #views{position:relative;flex:1;min-width:0;margin:var(--m);overflow:hidden;border-radius:var(--r-card);background:var(--s1)}
 webview{position:absolute;inset:0;width:100%;height:100%;display:none}
 webview.on{display:flex}
+/* Signal integrato */
+.sigpane{position:absolute;inset:0;display:none;background:var(--s1);color:var(--t1)}
+.sigpane.on{display:flex}
+.sig-gate{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
+.sig-box{max-width:380px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.sig-box h3{margin:0;font-size:18px}.sig-box p{margin:0;line-height:1.5}
+.sig-box code{padding:6px 10px;border-radius:var(--r-ctl);background:var(--s2);font:12px ui-monospace,Menlo,monospace;user-select:all}
+.sig-qr{width:240px;height:240px;border-radius:12px;background:#fff;padding:8px}
+.sig-sub{color:var(--t2);font-size:12px}
+.sig-box button{height:32px;padding:0 16px;border:0;border-radius:var(--r-ctl);background:var(--s2);color:var(--t1);font-weight:500}
+.sig-box button.pri{background:var(--accent-ink);color:#111}
+.sig-main{flex:1;min-width:0;display:flex}.sig-main[hidden],.sig-gate[hidden]{display:none}
+.sig-side{width:280px;flex:none;display:flex;flex-direction:column;gap:8px;padding:12px;border-right:1px solid var(--line)}
+.sig-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.sig-row{display:flex;flex-direction:column;gap:2px;align-items:stretch;text-align:left;padding:8px 10px;border:0;border-radius:var(--r-ctl);background:none;color:var(--t1)}
+.sig-row:hover{background:var(--s2)}.sig-row.sel{background:color-mix(in srgb,var(--accent-ink) 16%,var(--s1))}
+.sig-top,.sig-bot{display:flex;justify-content:space-between;gap:8px;min-width:0}
+.sig-top b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sig-top time{color:var(--t2);font-size:11px;flex:none}
+.sig-last{color:var(--t2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sig-row .badge{position:static;flex:none}
+.sig-chat{flex:1;min-width:0;display:flex;flex-direction:column}
+.sig-head{padding:14px 18px;font-weight:600;border-bottom:1px solid var(--line);min-height:20px}
+.sig-msgs{flex:1;min-height:0;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:6px}
+.sig-msg{align-self:flex-start;max-width:70%;display:flex;flex-direction:column;gap:2px;padding:7px 11px;border-radius:14px;background:var(--s2);white-space:pre-wrap;overflow-wrap:anywhere}
+.sig-msg.out{align-self:flex-end;background:color-mix(in srgb,var(--accent-ink) 24%,var(--s1))}
+.sig-msg small{color:var(--accent-ink);font-weight:600}.sig-msg em{font-style:normal;color:var(--t2)}
+.sig-msg time{align-self:flex-end;color:var(--t2);font-size:10px}
+.sig-form{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+.sig-form[hidden]{display:none}.sig-form input{flex:1}
+.sig-form button{height:32px;padding:0 16px;border:0;border-radius:var(--r-ctl);background:var(--accent-ink);color:#111;font-weight:600}
+.sig-form button:disabled{opacity:.5}
 #empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--t3)}
 #empty b{color:var(--t2);font-weight:600}
 

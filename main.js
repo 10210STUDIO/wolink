@@ -169,6 +169,7 @@ function buildMenu() {
 
 const ALLOWED = ['notifications', 'media', 'clipboard-sanitized-write', 'fullscreen']
 app.whenReady().then(() => {
+  require('./signal')({ getWin: () => win, canNotify: () => !dnd, showWindow })
   // notifiche/media concessi solo ai servizi; notifiche negate se silenziati o in "non disturbare".
   // Anche il *check* va filtrato: una pagina che ha già il permesso non richiede più nulla.
   app.on('session-created', s => {

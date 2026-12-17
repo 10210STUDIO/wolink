@@ -7,6 +7,12 @@ contextBridge.exposeInMainWorld('wolink', {
   setLogin: on => ipcRenderer.send('login:set', on),
   getLogin: () => ipcRenderer.invoke('login:get'),
   openApp: k => ipcRenderer.invoke('app:open', k),
+  sig: {
+    state: () => ipcRenderer.invoke('sig:state'), msgs: k => ipcRenderer.invoke('sig:msgs', k), send: (k, t) => ipcRenderer.invoke('sig:send', k, t),
+    link: () => ipcRenderer.invoke('sig:link'), cancel: () => ipcRenderer.invoke('sig:cancel'), unlink: () => ipcRenderer.invoke('sig:unlink'),
+    retry: () => ipcRenderer.invoke('sig:retry'), muted: on => ipcRenderer.send('sig:muted', on), view: k => ipcRenderer.send('sig:view', k),
+    onEvent: fn => ipcRenderer.on('sig:event', () => fn()), onOpen: fn => ipcRenderer.on('sig:open', (_, k) => fn(k))
+  },
   wipe: id => ipcRenderer.invoke('svc:wipe', id),
   aiHasKey: () => ipcRenderer.invoke('ai:hasKey'),
   aiSetKey: k => ipcRenderer.invoke('ai:setKey', k),
