@@ -1,10 +1,3 @@
-const PRESETS = {
-  WhatsApp: 'https://web.whatsapp.com', Telegram: 'https://web.telegram.org/a/',
-  Slack: 'https://app.slack.com/client', Discord: 'https://discord.com/app',
-  Gmail: 'https://mail.google.com', Messenger: 'https://www.messenger.com',
-  Instagram: 'https://www.instagram.com/direct/inbox/', Teams: 'https://teams.microsoft.com',
-  LinkedIn: 'https://www.linkedin.com/messaging/', X: 'https://x.com/messages'
-}
 const $ = id => document.getElementById(id)
 const store = (k, d) => JSON.parse(localStorage.getItem(k) || d)
 let services = store('wolink.services', '[]') // {id,name,url,ws,muted,icon}
@@ -183,13 +176,18 @@ $('wsdlg').addEventListener('close', () => {
 
 // aggiungi
 let preset = null
-for (const n of Object.keys(PRESETS)) {
+for (const n of Object.keys(PRESETS).sort((a, b) => a.localeCompare(b, 'it', { sensitivity: 'base' }))) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = n
   b.onclick = () => { preset = n; document.querySelectorAll('#presets button').forEach(x => x.classList.toggle('sel', x === b)); $('cname').value = $('curl').value = '' }
   $('presets').append(b)
 }
+$('pfilter').addEventListener('input', () => {
+  const q = $('pfilter').value.trim().toLowerCase()
+  document.querySelectorAll('#presets button').forEach(b => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q) })
+})
+$('pfilter').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault() }) // Invio non deve chiudere il dialogo
 $('add').onclick = () => {
-  preset = null; $('cname').value = $('curl').value = ''; $('cws').value = wsel
+  $('pfilter').value = ''; $('pfilter').dispatchEvent(new Event('input')); preset = null; $('cname').value = $('curl').value = ''; $('cws').value = wsel
   document.querySelectorAll('#presets .sel').forEach(x => x.classList.remove('sel')); $('dlg').returnValue = ''; $('dlg').showModal()
 }
 $('dlg').addEventListener('close', () => {

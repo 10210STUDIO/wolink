@@ -5,7 +5,7 @@ Codice originale: non è derivato da altre app e non è affiliato a nessuna.
 
 ## Cosa fa
 
-- Un servizio per ogni account (WhatsApp, Slack, Gmail, Messenger, …), ognuno con **sessione isolata** (`persist:svc-<id>`): cookie e login non si mescolano.
+- Un servizio per ogni account, scelto da un catalogo di oltre 180 servizi con ricerca (WhatsApp, Slack, Gmail, Notion, ChatGPT, …) o con URL personalizzato, ognuno con **sessione isolata** (`persist:svc-<id>`): cookie e login non si mescolano.
 - **Workspace** personalizzabili (nome, emoji, colore) e 4 **aspetti** grafici (Impostazioni ⌘,).
 - Badge dei non letti sul Dock, notifiche, **Non disturbare** globale e silenzio per servizio.
 - Blocco pubblicità e tracker (Ghostery adblocker), attivabile per servizio.

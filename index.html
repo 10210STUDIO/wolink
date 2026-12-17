@@ -26,6 +26,7 @@
 
 <dialog id="dlg"><form method="dialog">
   <h3>Aggiungi servizio</h3>
+  <input id="pfilter" type="search" placeholder="Cerca tra i servizi…" aria-label="Cerca tra i servizi">
   <div id="presets"></div>
   <input id="cname" placeholder="Nome (servizio personalizzato)">
   <input id="curl" placeholder="https://...">
@@ -62,6 +63,7 @@
   <label class="chk"><input type="checkbox" id="rmkey"> Rimuovi la chiave salvata</label>
   <menu><button class="pri" value="ok">Salva</button><button value="cancel">Chiudi</button></menu>
 </form></dialog>
+<script src="catalog.js"></script>
 <script src="unread.js"></script>
 <script src="renderer.js"></script>
 </body></html>
