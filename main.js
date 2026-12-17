@@ -46,8 +46,8 @@ const readKey = () => {
 }
 ipcMain.handle('ai:hasKey', () => !!readKey())
 ipcMain.handle('ai:setKey', (_, k) => {
-  if (!safeStorage.isEncryptionAvailable()) return false
   if (!k) { fs.rmSync(userFile('ai.key'), { force: true }); return true }
+  if (!safeStorage.isEncryptionAvailable()) return false
   fs.writeFileSync(userFile('ai.key'), safeStorage.encryptString(k).toString('base64'), { mode: 0o600 })
   return true
 })
@@ -114,7 +114,13 @@ app.on('web-contents-created', (_, wc) => {
   })
 })
 
-const send = (...a) => { showWindow(); win?.webContents.send('cmd', ...a) }
+// il comando parte solo a pagina caricata; il non-disturbare non porta la finestra in primo piano
+function send(...a) {
+  const fresh = !win
+  if (a[0] !== 'dnd') showWindow()
+  if (!win) return
+  fresh ? win.webContents.once('did-finish-load', () => win?.webContents.send('cmd', ...a)) : win.webContents.send('cmd', ...a)
+}
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: app.name, submenu: [
@@ -138,10 +144,15 @@ function buildMenu() {
   ]))
 }
 
+const ALLOWED = ['notifications', 'media', 'clipboard-sanitized-write', 'fullscreen']
 app.whenReady().then(() => {
-  // notifiche/media concessi solo ai servizi; notifiche negate se silenziati o in "non disturbare"
-  app.on('session-created', s => s.setPermissionRequestHandler((_wc, perm, cb) =>
-    cb(['notifications', 'media', 'clipboard-sanitized-write', 'fullscreen'].includes(perm) && !(perm === 'notifications' && (dnd || muted.has(s))))))
+  // notifiche/media concessi solo ai servizi; notifiche negate se silenziati o in "non disturbare".
+  // Anche il *check* va filtrato: una pagina che ha già il permesso non richiede più nulla.
+  app.on('session-created', s => {
+    const ok = perm => ALLOWED.includes(perm) && !(perm === 'notifications' && (dnd || muted.has(s)))
+    s.setPermissionRequestHandler((_wc, perm, cb) => cb(ok(perm)))
+    s.setPermissionCheckHandler((_wc, perm) => ok(perm))
+  })
   buildMenu(); createWindow()
   app.on('activate', showWindow)
 })

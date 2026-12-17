@@ -77,12 +77,14 @@ function select(id) {
 }
 
 async function remove(id) {
-  await wolink.wipe(id) // cookie e cache della sessione
   services = services.filter(s => s.id !== id); save()
   const { btn, wv } = nodes.get(id); btn.remove(); wv.remove(); nodes.delete(id)
+  delete counts[id]; updateBadges()
   if (wsel && !visible().length) wsel = ''
   renderBar()
   if (active === id) visible()[0] ? select(visible()[0].id) : ($('empty').hidden = false)
+  // prima si distrugge la pagina, poi si cancellano cookie e cache: altrimenti potrebbe riscriverli
+  try { if (!(await wolink.wipe(id))) throw new Error('wipe rifiutato') } catch (e) { alert('Servizio rimosso, ma non sono riuscito a cancellare i suoi dati di accesso: ' + e.message) }
 }
 
 function add(name, url, ws) {
