@@ -40,3 +40,9 @@ textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #444;backgrou
 #swlist button.first,#swlist button:hover{background:#2a2e38}
 label{display:block;margin:6px 0 4px}.chk{display:flex;gap:8px;align-items:center}.chk input{width:auto;margin:0}
 small{color:#888}
+.wsrow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.wsrow .ws-name{flex:1;margin:0}.wsrow .ws-emoji{width:52px;margin:0;text-align:center}
+.wsrow .ws-color{width:40px;height:34px;padding:0;margin:0}
+.wsrow button{border:0;background:none;cursor:pointer;font-size:16px}
+.wsrow.del{opacity:.35;text-decoration:line-through}
+#wsnew{margin-bottom:10px;padding:6px 10px;border-radius:8px;border:1px dashed #555;background:none;color:inherit;cursor:pointer}

@@ -16,7 +16,8 @@ let dragId = null
 
 const save = () => localStorage.setItem('wolink.services', JSON.stringify(services))
 const visible = () => services.filter(s => !wsel || s.ws === wsel)
-const workspaces = () => [...new Set(services.map(s => s.ws).filter(Boolean))]
+let wsmeta = store('wolink.wsmeta', '{}') // nome workspace -> { emoji, color }; le chiavi tengono vivi anche i workspace vuoti
+const workspaces = () => [...new Set([...Object.keys(wsmeta), ...services.map(s => s.ws).filter(Boolean)])]
 const current = () => $('wv-' + active)
 
 
@@ -32,8 +33,10 @@ function updateBadges() {
 
 function renderBar() {
   $('list').replaceChildren(...visible().map(s => nodes.get(s.id).btn))
-  $('ws').textContent = wsel ? wsel[0].toUpperCase() : '∗'
-  $('ws').title = 'Workspace: ' + (wsel || 'tutti')
+  const m = wsmeta[wsel] || {}
+  $('ws').textContent = wsel ? (m.emoji || wsel[0].toUpperCase()) : '∗'
+  $('ws').title = 'Workspace: ' + (wsel || 'tutti') + ' (clic = cambia, tasto destro = personalizza)'
+  document.body.style.setProperty('--ws', wsel && m.color ? m.color : '')
   $('wslist').replaceChildren(...workspaces().map(w => Object.assign(document.createElement('option'), { value: w })))
 }
 
@@ -123,6 +126,41 @@ $('ws').onclick = () => {
   if (!visible().some(s => s.id === active) && visible()[0]) select(visible()[0].id)
 }
 
+// gestione workspace: nome, emoji, colore, nuovo, elimina
+const el = (tag, props = {}) => Object.assign(document.createElement(tag), props)
+function wsRow(orig, m = {}) {
+  const r = el('div', { className: 'wsrow' }); r.dataset.orig = orig
+  const emoji = el('input', { className: 'ws-emoji', value: m.emoji || '', maxLength: 4, placeholder: '🙂' })
+  const color = el('input', { type: 'color', className: 'ws-color', value: m.color || '#6c8cff' })
+  const name = el('input', { className: 'ws-name', value: orig || 'Nuovo', placeholder: 'Nome' })
+  const cnt = el('small', { textContent: orig ? services.filter(s => s.ws === orig).length + ' serv.' : '' })
+  const del = el('button', { type: 'button', textContent: '🗑', title: 'Elimina (i servizi restano, senza workspace)' })
+  del.onclick = () => { r.classList.toggle('del'); r.dataset.del = r.classList.contains('del') ? '1' : '' }
+  r.append(emoji, color, name, cnt, del); return r
+}
+function openWs() {
+  $('wsrows').replaceChildren(...workspaces().map(w => wsRow(w, wsmeta[w])))
+  $('wsdlg').returnValue = ''; $('wsdlg').showModal()
+}
+$('ws').oncontextmenu = e => { e.preventDefault(); openWs() }
+$('wsnew').onclick = () => { const r = wsRow('', { color: '#6c8cff' }); $('wsrows').append(r); r.querySelector('.ws-name').select() }
+$('wsdlg').addEventListener('close', () => {
+  if ($('wsdlg').returnValue !== 'ok') return
+  const rows = [...$('wsrows').children].filter(r => !r.dataset.del)
+  const taken = new Set(), map = new Map(), meta = {}
+  for (const r of rows) { // nome vuoto o doppio: si tiene quello vecchio (le righe nuove vengono scartate)
+    let n = r.querySelector('.ws-name').value.trim()
+    if (!n || taken.has(n)) n = r.dataset.orig
+    if (!n || taken.has(n)) continue
+    taken.add(n); if (r.dataset.orig) map.set(r.dataset.orig, n)
+    meta[n] = { emoji: r.querySelector('.ws-emoji').value.trim(), color: r.querySelector('.ws-color').value }
+  }
+  services.forEach(s => { if (s.ws) s.ws = map.get(s.ws) || '' })
+  wsel = wsel ? map.get(wsel) || '' : ''; localStorage.setItem('wolink.ws', wsel)
+  wsmeta = meta; localStorage.setItem('wolink.wsmeta', JSON.stringify(meta)); save(); renderBar()
+  if (!visible().some(s => s.id === active) && visible()[0]) select(visible()[0].id)
+})
+
 // aggiungi
 let preset = null
 for (const n of Object.keys(PRESETS)) {
@@ -206,6 +244,7 @@ wolink.onCmd((cmd, n) => {
   else if (cmd === 'switch') openSwitch()
   else if (cmd === 'ai') { $('ai').hidden = !$('ai').hidden; if (!$('ai').hidden) $('aiq').focus() }
   else if (cmd === 'settings') openSettings()
+  else if (cmd === 'workspaces') openWs()
   else if (cmd === 'dnd') { prefs.dnd = !prefs.dnd; savePrefs(); applyDnd() }
   else if (cmd === 'reload') current()?.reload()
   else if (cmd === 'goto' && visible()[n - 1]) select(visible()[n - 1].id)

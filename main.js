@@ -134,6 +134,7 @@ function buildMenu() {
       { label: 'Cerca nella pagina', accelerator: 'CmdOrCtrl+F', click: () => send('find') },
       { label: 'Cambio rapido', accelerator: 'CmdOrCtrl+K', click: () => send('switch') },
       { label: 'Assistente AI', accelerator: 'CmdOrCtrl+J', click: () => send('ai') },
+      { label: 'Gestisci workspace…', accelerator: 'CmdOrCtrl+Shift+W', click: () => send('workspaces') },
       { label: 'Non disturbare', accelerator: 'CmdOrCtrl+Shift+D', click: () => send('dnd') },
       { label: 'Ricarica servizio', accelerator: 'CmdOrCtrl+R', click: () => send('reload') },
       { type: 'separator' },
