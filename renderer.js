@@ -63,6 +63,7 @@ function mount(s) {
   }
   const wv = document.createElement('webview')
   wv.id = 'wv-' + s.id; wv.src = s.url
+  wv.setAttribute('webpreferences', 'backgroundThrottling=no') // la finestra nascosta non deve rallentare le chat
   wv.setAttribute('partition', 'persist:svc-' + s.id) // sessione e cookie isolati per account
   wv.addEventListener('page-title-updated', e => { counts[s.id] = unread(e.title); updateBadges() })
   wv.addEventListener('page-favicon-updated', e => { s.icon = e.favicons[0]; save(); setIcon(s.icon) })

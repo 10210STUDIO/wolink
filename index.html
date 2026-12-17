@@ -15,9 +15,12 @@
 </main>
 <aside id="ai" hidden>
   <h4>Assistente AI <small>(⌘J)</small></h4>
-  <pre id="aiout">Chiedi qualcosa sulla pagina aperta. Il testo visibile viene inviato ad Anthropic.</pre>
-  <textarea id="aiq" rows="3" placeholder="Domanda…"></textarea>
-  <div class="row"><button id="aisum">Riassumi</button><button id="aisend">Chiedi</button></div>
+  <pre id="aiout">Chiedi qualcosa sulla pagina aperta.</pre>
+  <div class="composer">
+    <textarea id="aiq" rows="3" placeholder="Domanda…"></textarea>
+    <div class="row"><button id="aisum">Riassumi</button><button id="aisend">Chiedi</button></div>
+  </div>
+  <p class="privacy">Il testo visibile della pagina viene inviato ad Anthropic.</p>
 </aside>
 <div id="ctx" hidden></div>
 
