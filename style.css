@@ -387,7 +387,8 @@ body[data-skin="scrittoio"]{
   & .svc::before{content:"";position:absolute;inset:0;background:#FFFDF8;outline:1px solid rgba(31,27,22,.2);outline-offset:-4px;-webkit-mask:var(--perf);mask:var(--perf)}
   & .svc img{width:24px;height:24px;border-radius:2px}
   & .svc:hover{translate:0 -2px;rotate:-1.5deg}
-  & .svc.muted{filter:drop-shadow(0 1px 1px rgba(60,40,20,.28)) grayscale(1);opacity:.6}
+  & .svc.muted{filter:drop-shadow(0 1px 1px rgba(60,40,20,.28)) grayscale(1)}
+  & .svc.muted::before,& .svc.muted>:first-child{opacity:.6} /* si sbiadisce il francobollo, non il badge: il suo testo deve restare ≥4,5:1 */
   /* annullo postale: cerchio e due onde, cade sull'angolo in alto a destra */
   & .svc.on::after{content:"";position:absolute;top:-12px;right:-8px;width:34px;height:18px;background:var(--accent-ink);-webkit-mask:var(--postmark) center/contain no-repeat;mask:var(--postmark) center/contain no-repeat;opacity:.8;transform:rotate(-12deg);pointer-events:none;animation:stamp-fall 220ms cubic-bezier(.2,1.4,.4,1)}
   & .svc:focus-visible{outline:2px solid var(--ring);outline-offset:3px}

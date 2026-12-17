@@ -10,6 +10,7 @@ const store = (k, d) => JSON.parse(localStorage.getItem(k) || d)
 let services = store('wolink.services', '[]') // {id,name,url,ws,muted,icon}
 const SKINS = [['lanterna', 'Lanterna'], ['banco', 'Banco'], ['resina', 'Resina'], ['scrittoio', 'Scrittoio']]
 const prefs = { adblock: true, dockBadge: true, dnd: false, skin: 'lanterna', ...store('wolink.prefs', '{}') }
+if (!SKINS.some(s => s[0] === prefs.skin)) prefs.skin = SKINS[0][0] // valore salvato non valido: si mostra (e si seleziona) il default
 const applySkin = id => { document.body.dataset.skin = SKINS.some(s => s[0] === id) ? id : SKINS[0][0] }
 let active = localStorage.getItem('wolink.active')
 let wsel = localStorage.getItem('wolink.ws') || '' // '' = tutti i workspace
@@ -18,7 +19,9 @@ let dragId = null
 
 const save = () => localStorage.setItem('wolink.services', JSON.stringify(services))
 const visible = () => services.filter(s => !wsel || s.ws === wsel)
-let wsmeta = store('wolink.wsmeta', '{}') // nome workspace -> { emoji, color }; le chiavi tengono vivi anche i workspace vuoti
+let wsmeta = Object.assign(Object.create(null), store('wolink.wsmeta', '{}')) // nome workspace -> { emoji, color }; le chiavi tengono vivi anche i workspace vuoti
+const saveMeta = () => localStorage.setItem('wolink.wsmeta', JSON.stringify(wsmeta))
+const ensureWs = n => { if (n && !(n in wsmeta)) { wsmeta[n] = {}; saveMeta() } } // un workspace creato da Aggiungi/Sposta sopravvive anche vuoto
 const workspaces = () => [...new Set([...Object.keys(wsmeta), ...services.map(s => s.ws).filter(Boolean)])]
 const current = () => $('wv-' + active)
 
@@ -31,6 +34,16 @@ function updateBadges() {
     if (!s.muted) total += n
   }
   wolink.setBadge(prefs.dockBadge ? total : 0)
+}
+
+// dopo un cambio di workspace: un servizio visibile, oppure nessuna pagina attiva (workspace vuoto)
+function syncView() {
+  renderBar()
+  if (visible().some(s => s.id === active)) return
+  if (visible()[0]) return select(visible()[0].id)
+  active = null
+  document.querySelectorAll('.svc,webview').forEach(el => el.classList.remove('on'))
+  $('empty').hidden = false; $('find').hidden = true
 }
 
 function renderBar() {
@@ -97,7 +110,7 @@ async function remove(id) {
 function add(name, url, ws) {
   if (!/^https:\/\//.test(url)) return alert('URL non valido: serve https://')
   const s = { id: crypto.randomUUID().slice(0, 8), name, url, ws: ws || '' }
-  services.push(s); save(); mount(s); renderBar(); select(s.id)
+  services.push(s); ensureWs(s.ws); save(); mount(s); renderBar(); select(s.id)
 }
 
 // piccola finestra di input (prompt() non esiste in Electron)
@@ -114,7 +127,7 @@ function menu(e, s) {
     }],
     ['Ricarica', () => nodes.get(s.id).wv.reload()],
     ['Rinomina…', async () => { const n = await ask('Nome del servizio', s.name); if (n) { s.name = n; save(); nodes.get(s.id).btn.title = n; nodes.get(s.id).btn.firstElementChild.tagName === 'SPAN' && (nodes.get(s.id).btn.firstElementChild.textContent = n[0].toUpperCase()) } }],
-    ['Sposta in workspace…', async () => { const w = await ask('Workspace (vuoto = nessuno)', s.ws); if (w !== null) { s.ws = w; save(); if (wsel && !visible().length) wsel = ''; renderBar() } }],
+    ['Sposta in workspace…', async () => { const w = await ask('Workspace (vuoto = nessuno)', s.ws); if (w !== null) { s.ws = w; ensureWs(w); save(); syncView() } }],
     ['Rimuovi', () => { if (confirm(`Rimuovere ${s.name} e i suoi dati di accesso?`)) remove(s.id) }]
   ]
   $('ctx').replaceChildren(...items.map(([t, fn]) => Object.assign(document.createElement('button'), { textContent: t, onclick: fn })))
@@ -125,8 +138,7 @@ addEventListener('click', () => ($('ctx').hidden = true), true)
 // workspace: clic sul tasto in alto cicla fra "tutti" e i workspace
 $('ws').onclick = () => {
   const all = ['', ...workspaces()]; wsel = all[(all.indexOf(wsel) + 1) % all.length]
-  localStorage.setItem('wolink.ws', wsel); renderBar()
-  if (!visible().some(s => s.id === active) && visible()[0]) select(visible()[0].id)
+  localStorage.setItem('wolink.ws', wsel); syncView()
 }
 
 // gestione workspace: nome, emoji, colore, nuovo, elimina
@@ -150,18 +162,23 @@ $('wsnew').onclick = () => { const r = wsRow('', { color: '#6c8cff' }); $('wsrow
 $('wsdlg').addEventListener('close', () => {
   if ($('wsdlg').returnValue !== 'ok') return
   const rows = [...$('wsrows').children].filter(r => !r.dataset.del)
-  const taken = new Set(), map = new Map(), meta = {}
-  for (const r of rows) { // nome vuoto o doppio: si tiene quello vecchio (le righe nuove vengono scartate)
-    let n = r.querySelector('.ws-name').value.trim()
-    if (!n || taken.has(n)) n = r.dataset.orig
-    if (!n || taken.has(n)) continue
+  const want = r => r.querySelector('.ws-name').value.trim()
+  const taken = new Set(), map = new Map(), meta = Object.create(null)
+  const claim = (r, n) => {
     taken.add(n); if (r.dataset.orig) map.set(r.dataset.orig, n)
     meta[n] = { emoji: r.querySelector('.ws-emoji').value.trim(), color: r.querySelector('.ws-color').value }
   }
+  // prima chi tiene il proprio nome (o lo lascia vuoto), poi chi rinomina: se il nome nuovo è già preso si tiene il vecchio
+  const keep = rows.filter(r => !want(r) || want(r) === r.dataset.orig), ren = rows.filter(r => !keep.includes(r))
+  keep.forEach(r => r.dataset.orig && claim(r, r.dataset.orig))
+  for (const r of ren) {
+    const n = want(r), o = r.dataset.orig
+    const pick = !taken.has(n) ? n : o && !taken.has(o) ? o : null
+    if (pick) claim(r, pick)
+  }
   services.forEach(s => { if (s.ws) s.ws = map.get(s.ws) || '' })
   wsel = wsel ? map.get(wsel) || '' : ''; localStorage.setItem('wolink.ws', wsel)
-  wsmeta = meta; localStorage.setItem('wolink.wsmeta', JSON.stringify(meta)); save(); renderBar()
-  if (!visible().some(s => s.id === active) && visible()[0]) select(visible()[0].id)
+  wsmeta = meta; saveMeta(); save(); syncView()
 })
 
 // aggiungi
@@ -256,7 +273,10 @@ wolink.onCmd((cmd, n) => {
   else if (cmd === 'goto' && visible()[n - 1]) select(visible()[n - 1].id)
 })
 
-if (wsel && !services.some(s => s.ws === wsel)) wsel = '' // vecchio valore 'all' o workspace sparito
+if (wsel && !workspaces().includes(wsel)) wsel = '' // vecchio valore 'all' o workspace sparito
 applySkin(prefs.skin); wolink.setAdblock(prefs.adblock); applyDnd()
 services.forEach(mount); renderBar()
-if (services.length) select(visible().find(s => s.id === active)?.id || visible()[0]?.id || services[0].id)
+{ // all'avvio: il servizio attivo se è visibile, altrimenti il primo visibile, altrimenti stato vuoto (anche in un workspace vuoto)
+  const first = visible().find(s => s.id === active) || visible()[0]
+  first ? select(first.id) : syncView()
+}
