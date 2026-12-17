@@ -1,7 +1,7 @@
 // Signal dentro Wolink: Wolink si collega come dispositivo secondario (come Signal Desktop) usando
 // `signal-cli`, avviato come processo separato in modalità JSON-RPC. Qui ci sono solo il processo,
 // lo storico locale e gli IPC: la cifratura e il protocollo li fa signal-cli.
-const { app, ipcMain, safeStorage, Notification } = require('electron')
+const { app, ipcMain, safeStorage, Notification, dialog } = require('electron')
 const { spawn, execFile } = require('child_process')
 const fs = require('fs')
 const path = require('path')
@@ -22,15 +22,27 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
   let names = {}            // key -> titolo noto (rubrica e gruppi)
   let viewing = null, muted = false, saveTimer = null
 
-  // --- storico locale: cifrato col portachiavi di macOS; senza cifratura resta solo in memoria ---
-  const canStore = () => { try { return safeStorage.isEncryptionAvailable() } catch { return false } }
-  function load() {
-    try { if (canStore()) chats = JSON.parse(safeStorage.decryptString(fs.readFileSync(storeFile))) } catch { chats = {} }
+  // --- storico locale: cifrato col portachiavi di macOS (API asincrone); senza cifratura resta solo in memoria ---
+  let storeOk = false, dirty = false, writing = Promise.resolve()
+  const canStore = () => storeOk
+  async function load() {
+    try { storeOk = await safeStorage.isAsyncEncryptionAvailable() } catch { storeOk = false }
+    if (!storeOk) return
+    try {
+      const r = await safeStorage.decryptStringAsync(fs.readFileSync(storeFile))
+      chats = JSON.parse(r.result); if (r.shouldReEncrypt) save()
+    } catch { chats = {} }
   }
-  function save() {
-    clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => { try { if (canStore()) fs.writeFileSync(storeFile, safeStorage.encryptString(JSON.stringify(chats)), { mode: 0o600 }) } catch {} }, 800)
+  function flush() {
+    if (!storeOk || !dirty) return writing
+    dirty = false
+    const json = JSON.stringify(chats)
+    writing = writing.then(async () => {
+      try { const buf = await safeStorage.encryptStringAsync(json); fs.writeFileSync(storeFile + '.tmp', buf, { mode: 0o600 }); fs.renameSync(storeFile + '.tmp', storeFile) } catch { dirty = true }
+    })
+    return writing
   }
+  function save() { dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 800) }
   const emit = () => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('sig:event') }
 
   const unreadTotal = () => Object.values(chats).reduce((n, c) => n + (c.unread || 0), 0)
@@ -112,22 +124,42 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
   }
 
   // --- messaggi in arrivo / sincronizzati dal telefono ---
+  const findMsg = (key, ts) => chats[key]?.msgs.find(x => x.ts === ts)
   function onEnvelope(env) {
-    const sm = env.syncMessage?.sentMessage, m = env.dataMessage || sm
+    const sm = env.syncMessage?.sentMessage, edit = env.editMessage || sm?.editMessage
+    const m = env.dataMessage || sm || edit?.dataMessage
     if (!m) return
     const out = !!sm, g = m.groupInfo?.groupId
     const peer = out ? (sm.destinationNumber || sm.destination || sm.destinationUuid) : (env.sourceNumber || env.source || env.sourceUuid)
     if (!g && !peer) return
-    const att = (m.attachments || []).map(a => a.filename || a.contentType || 'allegato')
-    const text = typeof m.message === 'string' ? m.message : ''
-    if (!text && !att.length) return // reazioni, ricevute, cancellazioni: non sono messaggi
     const key = g ? 'g:' + g : 'p:' + peer
+    const who = out ? 'me' : (env.sourceName || peer)
+
+    if (m.reaction) { // reazione a un messaggio esistente: non è un messaggio nuovo
+      const t = findMsg(key, m.reaction.targetSentTimestamp)
+      if (t) { t.react ||= {}; m.reaction.isRemove ? delete t.react[who] : (t.react[who] = m.reaction.emoji); save(); emit() }
+      return
+    }
+    if (m.remoteDelete) {
+      const t = findMsg(key, m.remoteDelete.timestamp)
+      if (t) { t.text = ''; t.att = []; t.del = true; save(); emit() }
+      return
+    }
+    if (edit) {
+      const t = findMsg(key, edit.targetSentTimestamp)
+      if (t) { t.text = typeof m.message === 'string' ? m.message : t.text; t.edited = true; save(); emit() }
+      return
+    }
+
+    const att = (m.attachments || []).map(a => ({ id: a.id || '', name: a.filename || a.contentType || 'allegato', type: a.contentType || '', size: a.size || 0 }))
+    const text = typeof m.message === 'string' ? m.message : ''
+    if (!text && !att.length) return // ricevute, digitazione ecc.
     const c = chats[key] ||= { key, group: !!g, title: names[key] || (g ? 'Gruppo' : (!out && env.sourceName) || peer), unread: 0, ts: 0, msgs: [] }
     if (!g && !out && env.sourceName && !names[key]) c.title = env.sourceName
     const ts = m.timestamp || env.timestamp || Date.now()
     const id = `${ts}:${out ? 'me' : peer}`
     if (c.msgs.some(x => x.id === id)) return
-    c.msgs.push({ id, ts, out, from: out ? '' : (env.sourceName || env.sourceNumber || ''), text, att })
+    c.msgs.push({ id, ts, out, by: out ? '' : peer, from: out ? '' : (env.sourceName || env.sourceNumber || ''), text, att })
     c.msgs.sort((a, b) => a.ts - b.ts); if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS)
     c.ts = Math.max(c.ts, ts)
     const w = getWin(), looking = viewing === key && w && w.isVisible() && w.isFocused()
@@ -180,6 +212,7 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
   async function unlink() {
     cancelLink(); stopDaemon()
     await new Promise(r => execFile(bin, ['-d', dir, '-a', st.account, 'deleteLocalAccountData', '--ignore-registered'], { env: ENV, timeout: 20000 }, () => r()))
+    dirty = false; clearTimeout(saveTimer); await writing
     fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(storeFile, { force: true })
     chats = {}; names = {}; st.account = ''; st.qr = ''; setStatus('unlinked')
   }
@@ -196,24 +229,67 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
     viewing = typeof key === 'string' ? key : null
     if (viewing && chats[viewing]?.unread) { chats[viewing].unread = 0; save(); emit() }
   })
-  ipcMain.handle('sig:send', async (_, key, text) => {
-    text = String(text || '').trim()
-    if (!text || typeof key !== 'string') return { error: 'messaggio vuoto' }
+  const destOf = key => key.startsWith('g:') ? { groupId: key.slice(2) } : key.startsWith('p:') ? { recipient: [key.slice(2)] } : null
+  const MAX_FILE = 100 * 1024 * 1024
+  ipcMain.handle('sig:send', async (_, key, text, files) => {
+    text = String(text || '').trim(); files = Array.isArray(files) ? files.filter(f => typeof f === 'string') : []
+    if ((!text && !files.length) || typeof key !== 'string') return { error: 'messaggio vuoto' }
     if (st.status !== 'ready') return { error: 'Signal non è collegato' }
+    const dest = destOf(key); if (!dest) return { error: 'chat non valida' }
+    for (const f of files) { try { const x = fs.statSync(f); if (!x.isFile() || x.size > MAX_FILE) return { error: `${path.basename(f)}: file non valido o oltre 100 MB` } } catch { return { error: `${path.basename(f)}: file non leggibile` } } }
     try {
-      const params = key.startsWith('g:') ? { groupId: key.slice(2), message: text } : key.startsWith('p:') ? { recipient: [key.slice(2)], message: text } : null
-      if (!params) return { error: 'chat non valida' }
-      const r = await rpc('send', params)
+      const r = await rpc('send', { ...dest, message: text, ...(files.length ? { attachments: files } : {}) })
       const ts = r?.timestamp || Date.now()
       const c = chats[key] ||= { key, group: key.startsWith('g:'), title: names[key] || key.slice(2), unread: 0, ts: 0, msgs: [] }
-      c.msgs.push({ id: `${ts}:me`, ts, out: true, from: '', text, att: [] }); c.ts = Math.max(c.ts, ts)
+      c.msgs.push({ id: `${ts}:me`, ts, out: true, by: '', from: '', text, att: files.map(f => ({ id: '', name: path.basename(f), type: '', size: fs.statSync(f).size })) }); c.ts = Math.max(c.ts, ts)
       if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS)
       save(); emit()
       return { ok: true }
     } catch (e) { return { error: e.message } }
   })
+  ipcMain.handle('sig:pick', async () => {
+    const r = await dialog.showOpenDialog(getWin(), { properties: ['openFile', 'multiSelections'] })
+    return r.canceled ? [] : r.filePaths
+  })
+  async function fetchAtt(key, msgId, attId) {
+    const m = chats[key]?.msgs.find(x => x.id === msgId), a = m?.att?.find(x => x.id === attId)
+    if (!a || !a.id || !/^[\w.-]+$/.test(a.id)) throw new Error('allegato non disponibile')
+    const params = key.startsWith('g:') ? { id: a.id, groupId: key.slice(2) } : { id: a.id, recipient: m.out ? st.account : key.slice(2) }
+    const r = await rpc('getAttachment', params)
+    if (!r?.data) throw new Error('allegato non scaricabile')
+    return { buf: Buffer.from(r.data, 'base64'), att: a }
+  }
+  ipcMain.handle('sig:att', async (_, key, msgId, attId) => {
+    try {
+      const { buf, att } = await fetchAtt(key, msgId, attId)
+      if (buf.length > 12 * 1024 * 1024) return { error: 'troppo grande per l\'anteprima' }
+      return { url: `data:${/^image\/[\w.+-]+$/.test(att.type) ? att.type : 'application/octet-stream'};base64,${buf.toString('base64')}` }
+    } catch (e) { return { error: e.message } }
+  })
+  ipcMain.handle('sig:attSave', async (_, key, msgId, attId) => {
+    try {
+      const { buf, att } = await fetchAtt(key, msgId, attId)
+      const r = await dialog.showSaveDialog(getWin(), { defaultPath: path.basename(att.name || 'allegato') })
+      if (r.canceled || !r.filePath) return { ok: false }
+      fs.writeFileSync(r.filePath, buf); return { ok: true }
+    } catch (e) { return { error: e.message } }
+  })
+  ipcMain.handle('sig:react', async (_, key, msgId, emoji) => {
+    const m = chats[key]?.msgs.find(x => x.id === msgId), dest = typeof key === 'string' && destOf(key)
+    if (!m || !dest || typeof emoji !== 'string' || [...emoji].length > 2 || st.status !== 'ready') return { error: 'reazione non valida' }
+    const remove = m.react?.me === emoji
+    try {
+      await rpc('sendReaction', { ...dest, emoji, targetAuthor: m.out ? st.account : m.by, targetTimestamp: m.ts, ...(remove ? { remove: true } : {}) })
+      m.react ||= {}; remove ? delete m.react.me : (m.react.me = emoji); save(); emit(); return { ok: true }
+    } catch (e) { return { error: e.message } }
+  })
 
-  load()
-  if (bin) detectAccount(false) // se esiste già un account collegato, parte da solo
-  app.on('before-quit', () => { clearTimeout(saveTimer); try { if (canStore()) fs.writeFileSync(storeFile, safeStorage.encryptString(JSON.stringify(chats)), { mode: 0o600 }) } catch {}; stopDaemon(); linkProc?.kill() })
+  load().then(() => { emit(); if (bin) detectAccount(false) }) // se esiste già un account collegato, parte da solo
+  let flushed = false
+  app.on('before-quit', e => {
+    stopDaemon(); linkProc?.kill()
+    if (flushed || !dirty) return
+    e.preventDefault(); clearTimeout(saveTimer) // prima si salva lo storico, poi si esce davvero
+    flush().finally(() => { flushed = true; app.quit() })
+  })
 }

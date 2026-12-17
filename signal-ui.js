@@ -9,7 +9,12 @@ function createSignalPane(svc, hooks) {
   const chat = el('div', 'sig-chat'), head = el('div', 'sig-head'), msgs = el('div', 'sig-msgs'), form = el('form', 'sig-form')
   const inp = el('input'); inp.placeholder = 'Scrivi un messaggio'; inp.setAttribute('aria-label', 'Messaggio'); inp.autocomplete = 'off'
   const send = el('button', null, 'Invia'); send.type = 'submit'
-  form.append(inp, send); chat.append(head, msgs, form); main.append(side, chat); pane.append(gate, main)
+  const clip = el('button', 'sig-clip', '📎'); clip.type = 'button'; clip.title = 'Allega file'; clip.setAttribute('aria-label', 'Allega file')
+  const chips = el('div', 'sig-chips'); let files = []
+  const drawChips = () => chips.replaceChildren(...files.map((f, i) => { const c = el('button', 'sig-chip', f.split('/').pop() + ' ✕'); c.type = 'button'; c.title = 'Rimuovi'; c.onclick = () => { files.splice(i, 1); drawChips() }; return c }))
+  const addFiles = fs => { for (const f of fs) if (f && !files.includes(f)) files.push(f); drawChips() }
+  clip.onclick = async () => addFiles(await wolink.sig.pick())
+  form.append(clip, inp, send); chat.append(head, msgs, chips, form); main.append(side, chat); pane.append(gate, main)
 
   let S = { status: 'unlinked', chats: [], contacts: [] }, openKey = null, shown = false
 
@@ -53,6 +58,32 @@ function createSignalPane(svc, hooks) {
     list.replaceChildren(...(rows.length ? rows : [el('p', 'sig-sub', S.chats.length ? 'Nessun risultato' : 'Ancora nessuna chat: i nuovi messaggi appariranno qui. Cerca un contatto per scrivere.')]))
   }
 
+  const imgCache = new Map() // id allegato -> data URL
+  function attachment(m, a) {
+    if (!a.id) return el('em', null, '📎 ' + a.name) // inviato da qui: nome soltanto
+    if (/^image\//.test(a.type)) {
+      const img = el('img', 'sig-img'); img.alt = a.name; img.title = 'Clic per salvare'
+      const show = url => { img.src = url }
+      if (imgCache.has(a.id)) show(imgCache.get(a.id))
+      else { img.hidden = false; wolink.sig.att(openKey, m.id, a.id).then(r => { if (r.url) { imgCache.set(a.id, r.url); show(r.url) } else img.replaceWith(fileBtn(m, a, r.error)) }) }
+      img.onclick = () => wolink.sig.attSave(openKey, m.id, a.id)
+      return img
+    }
+    return fileBtn(m, a)
+  }
+  function fileBtn(m, a, note) {
+    const kb = a.size ? ' · ' + (a.size > 1048576 ? (a.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB') : ''
+    const b = el('button', 'sig-file', '📎 ' + (a.name || 'allegato') + kb); b.type = 'button'; b.title = note || 'Salva…'
+    b.onclick = async () => { const r = await wolink.sig.attSave(openKey, m.id, a.id); if (r.error) hooks.error('Allegato non salvato: ' + r.error) }
+    return b
+  }
+  function picker(bubble, m) {
+    bubble.querySelector('.sig-pick')?.remove()
+    const p = el('div', 'sig-pick')
+    for (const e of ['👍', '❤️', '😂', '😮', '😢', '🙏']) { const b = el('button', null, e); b.type = 'button'; b.onclick = async () => { p.remove(); const r = await wolink.sig.react(openKey, m.id, e); if (r.error) hooks.error('Reazione non inviata: ' + r.error) }; p.append(b) }
+    bubble.append(p); setTimeout(() => document.addEventListener('click', () => p.remove(), { once: true }), 0)
+  }
+
   async function renderMsgs() {
     if (!openKey) { msgs.replaceChildren(el('p', 'sig-sub', 'Scegli una chat')); form.hidden = true; return }
     form.hidden = false
@@ -60,9 +91,14 @@ function createSignalPane(svc, hooks) {
     msgs.replaceChildren(...items.map(m => {
       const b = el('div', 'sig-msg' + (m.out ? ' out' : ''))
       if (!m.out && openKey.startsWith('g:') && m.from) b.append(el('small', null, m.from))
+      if (m.del) b.append(el('span', 'sig-del', 'Messaggio eliminato'))
       if (m.text) b.append(el('span', null, m.text))
-      for (const a of m.att || []) b.append(el('em', null, '📎 ' + a)) // gli allegati non si scaricano ancora
-      b.append(el('time', null, fmt(m.ts))); return b
+      for (const x of m.att || []) b.append(attachment(m, typeof x === 'string' ? { name: x } : x))
+      const foot = el('div', 'sig-foot')
+      const rc = {}; for (const e of Object.values(m.react || {})) rc[e] = (rc[e] || 0) + 1
+      if (Object.keys(rc).length) { const r = el('span', 'sig-react'); for (const [e, n] of Object.entries(rc)) r.append(el('i', m.react?.me === e ? 'mine' : '', n > 1 ? e + n : e)); b.append(r) }
+      const rb = el('button', 'sig-rb', '☺'); rb.type = 'button'; rb.title = 'Reagisci'; rb.setAttribute('aria-label', 'Reagisci'); rb.onclick = ev => { ev.stopPropagation(); picker(b, m) }
+      foot.append(rb, el('time', null, (m.edited ? 'modificato · ' : '') + fmt(m.ts))); b.append(foot); return b
     }))
     if (near || msgs.dataset.fresh) { msgs.scrollTop = msgs.scrollHeight; delete msgs.dataset.fresh }
   }
@@ -85,14 +121,16 @@ function createSignalPane(svc, hooks) {
   async function refresh() { S = await wolink.sig.state(); hooks.setUnread(S.total || 0); render() }
 
   find.addEventListener('input', renderList)
+  chat.addEventListener('dragover', e => e.preventDefault())
+  chat.addEventListener('drop', e => { e.preventDefault(); if (openKey) addFiles([...e.dataTransfer.files].map(f => wolink.sig.pathOf(f))) })
   form.addEventListener('submit', async e => {
     e.preventDefault()
-    const t = inp.value.trim(); if (!t || !openKey) return
+    const t = inp.value.trim(); if ((!t && !files.length) || !openKey) return
     send.disabled = true
-    const r = await wolink.sig.send(openKey, t)
+    const r = await wolink.sig.send(openKey, t, files)
     send.disabled = false
     if (r.error) return hooks.error('Messaggio non inviato: ' + r.error)
-    inp.value = ''; msgs.dataset.fresh = '1'
+    inp.value = ''; files = []; drawChips(); msgs.dataset.fresh = '1'
   })
   wolink.sig.onEvent(refresh)
   wolink.sig.onOpen(key => { hooks.focus(); openChat(key) })

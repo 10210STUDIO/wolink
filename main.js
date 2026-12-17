@@ -63,18 +63,18 @@ ipcMain.handle('svc:wipe', async (_, id) => {
 })
 
 // --- chiave API Anthropic cifrata col portachiavi di macOS ---
-const readKey = () => {
-  try { return safeStorage.decryptString(Buffer.from(fs.readFileSync(userFile('ai.key'), 'utf8'), 'base64')) } catch { return '' }
+const readKey = async () => {
+  try { return (await safeStorage.decryptStringAsync(Buffer.from(fs.readFileSync(userFile('ai.key'), 'utf8'), 'base64'))).result } catch { return '' }
 }
-ipcMain.handle('ai:hasKey', () => !!readKey())
-ipcMain.handle('ai:setKey', (_, k) => {
+ipcMain.handle('ai:hasKey', async () => !!(await readKey()))
+ipcMain.handle('ai:setKey', async (_, k) => {
   if (!k) { fs.rmSync(userFile('ai.key'), { force: true }); return true }
-  if (!safeStorage.isEncryptionAvailable()) return false
-  fs.writeFileSync(userFile('ai.key'), safeStorage.encryptString(k).toString('base64'), { mode: 0o600 })
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) return false
+  fs.writeFileSync(userFile('ai.key'), (await safeStorage.encryptStringAsync(k)).toString('base64'), { mode: 0o600 })
   return true
 })
 ipcMain.handle('ai:ask', async (_, question, context) => {
-  const key = readKey()
+  const key = await readKey()
   if (!key) return { error: 'Manca la chiave API: aprila da Impostazioni.' }
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {

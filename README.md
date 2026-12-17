@@ -5,7 +5,7 @@ Codice originale: non è derivato da altre app e non è affiliato a nessuna.
 
 ## Cosa fa
 
-- **Signal integrato**: Wolink si collega come dispositivo aggiuntivo (QR dal telefono) e mostra chat, messaggi, badge e notifiche. Il protocollo lo gestisce [`signal-cli`](https://github.com/AsamK/signal-cli) (GPL-3.0), avviato come processo separato: serve `brew install signal-cli`. Lo storico è salvato in locale, cifrato col portachiavi di macOS, e parte dal momento del collegamento. Per ora solo testo: gli allegati sono segnalati ma non scaricati.
+- **Signal integrato**: Wolink si collega come dispositivo aggiuntivo (QR dal telefono) e mostra chat, messaggi, badge e notifiche. Il protocollo lo gestisce [`signal-cli`](https://github.com/AsamK/signal-cli) (GPL-3.0), avviato come processo separato: serve `brew install signal-cli`. Lo storico è salvato in locale, cifrato col portachiavi di macOS, e parte dal momento del collegamento. Supporta allegati (anteprima delle immagini, salvataggio dei file, invio con 📎 o trascinando), reazioni, modifiche e cancellazioni dei messaggi. Non supporta chiamate né l'import dello storico precedente.
 - iMessage (senza versione web) è una scorciatoia che apre l'app Messaggi.
 - Un servizio per ogni account, scelto da un catalogo di oltre 180 servizi con ricerca (WhatsApp, Slack, Gmail, Notion, ChatGPT, …) o con URL personalizzato, ognuno con **sessione isolata** (`persist:svc-<id>`): cookie e login non si mescolano.
 - **Workspace** personalizzabili (nome, emoji, colore) e 4 **aspetti** grafici (Impostazioni ⌘,).

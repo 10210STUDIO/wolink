@@ -65,6 +65,17 @@ webview.on{display:flex}
 .sig-msg.out{align-self:flex-end;background:color-mix(in srgb,var(--accent-ink) 24%,var(--s1))}
 .sig-msg small{color:var(--accent-ink);font-weight:600}.sig-msg em{font-style:normal;color:var(--t2)}
 .sig-msg time{align-self:flex-end;color:var(--t2);font-size:10px}
+.sig-del{font-style:italic;color:var(--t2)}
+.sig-img{max-width:min(320px,100%);max-height:280px;border-radius:10px;cursor:pointer;object-fit:contain;align-self:flex-start}
+.sig-file{align-self:flex-start;height:auto;padding:6px 10px;border:0;border-radius:var(--r-ctl);background:color-mix(in srgb,var(--t1) 10%,transparent);color:var(--t1);text-align:left}
+.sig-foot{display:flex;justify-content:flex-end;align-items:center;gap:6px}
+.sig-rb{opacity:0;border:0;background:none;color:var(--t2);padding:0 2px;font-size:12px;line-height:1}.sig-msg:hover .sig-rb,.sig-rb:focus-visible{opacity:1}
+.sig-react{display:flex;gap:4px;flex-wrap:wrap}.sig-react i{font-style:normal;font-size:12px;padding:1px 6px;border-radius:10px;background:color-mix(in srgb,var(--t1) 12%,transparent)}.sig-react i.mine{outline:1px solid var(--accent-ink)}
+.sig-msg{position:relative}.sig-pick{position:absolute;bottom:100%;right:0;display:flex;gap:2px;padding:4px;border-radius:12px;background:var(--s2);box-shadow:var(--shadow);z-index:2}
+.sig-pick button{border:0;background:none;font-size:18px;padding:2px 4px;border-radius:8px}.sig-pick button:hover{background:var(--s3)}
+.sig-chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 18px}.sig-chips:empty{display:none}
+.sig-chip{height:24px;padding:0 10px;border:0;border-radius:12px;background:var(--s2);color:var(--t1);font-size:12px}
+.sig-clip{width:32px;padding:0!important;background:var(--s2)!important;color:var(--t1)!important}
 .sig-form{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
 .sig-form[hidden]{display:none}.sig-form input{flex:1}
 .sig-form button{height:32px;padding:0 16px;border:0;border-radius:var(--r-ctl);background:var(--accent-ink);color:#111;font-weight:600}

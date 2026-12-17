@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 contextBridge.exposeInMainWorld('wolink', {
   setBadge: n => ipcRenderer.send('badge:set', n),
   setMuted: (id, on) => ipcRenderer.send('mute:set', id, on),
@@ -8,7 +8,9 @@ contextBridge.exposeInMainWorld('wolink', {
   getLogin: () => ipcRenderer.invoke('login:get'),
   openApp: k => ipcRenderer.invoke('app:open', k),
   sig: {
-    state: () => ipcRenderer.invoke('sig:state'), msgs: k => ipcRenderer.invoke('sig:msgs', k), send: (k, t) => ipcRenderer.invoke('sig:send', k, t),
+    state: () => ipcRenderer.invoke('sig:state'), msgs: k => ipcRenderer.invoke('sig:msgs', k), send: (k, t, f) => ipcRenderer.invoke('sig:send', k, t, f),
+    pick: () => ipcRenderer.invoke('sig:pick'), pathOf: f => webUtils.getPathForFile(f), att: (k, m, a) => ipcRenderer.invoke('sig:att', k, m, a),
+    attSave: (k, m, a) => ipcRenderer.invoke('sig:attSave', k, m, a), react: (k, m, e) => ipcRenderer.invoke('sig:react', k, m, e),
     link: () => ipcRenderer.invoke('sig:link'), cancel: () => ipcRenderer.invoke('sig:cancel'), unlink: () => ipcRenderer.invoke('sig:unlink'),
     retry: () => ipcRenderer.invoke('sig:retry'), muted: on => ipcRenderer.send('sig:muted', on), view: k => ipcRenderer.send('sig:view', k),
     onEvent: fn => ipcRenderer.on('sig:event', () => fn()), onOpen: fn => ipcRenderer.on('sig:open', (_, k) => fn(k))
