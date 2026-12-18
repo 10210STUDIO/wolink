@@ -9,6 +9,7 @@
   <button id="add" title="Aggiungi servizio">+</button>
   <button id="cfg" title="Impostazioni">⚙</button>
 </aside>
+<div id="lock" hidden><div><h2>Wolink è bloccato</h2><button id="unlock" type="button">Sblocca con Touch ID</button></div></div>
 <div id="stage"><main id="views">
   <div id="empty">Aggiungi il primo servizio con <b>+</b></div>
   <div id="find" hidden><input id="fin" placeholder="Cerca nella pagina (Invio = avanti, Maiusc+Invio = indietro)"></div>
@@ -57,6 +58,8 @@
   <label class="chk"><input type="checkbox" id="adb"> Blocca pubblicità e tracker</label>
   <label class="chk"><input type="checkbox" id="dock"> Mostra i non letti sull'icona del Dock</label>
   <label class="chk"><input type="checkbox" id="dndc"> Non disturbare (⌘⇧D): nessuna notifica</label>
+  <label class="chk"><input type="checkbox" id="tid"> Sblocca Wolink con Touch ID (all'avvio e con ⌘L)</label>
+  <label class="chk">Blocco automatico dopo <select id="alock"><option value="1">1 minuto</option><option value="5">5 minuti</option><option value="15">15 minuti</option><option value="30">30 minuti</option><option value="0">mai</option></select> senza usare il Mac</label>
   <label class="chk"><input type="checkbox" id="login"> Apri Wolink all'avvio del Mac</label>
   <label>Chiave API Anthropic <small id="keystate"></small></label>
   <input id="key" type="password" placeholder="sk-ant-… (vuoto = non cambiare)">

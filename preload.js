@@ -6,9 +6,12 @@ contextBridge.exposeInMainWorld('wolink', {
   setAdblock: on => ipcRenderer.send('adblock:set', on),
   setLogin: on => ipcRenderer.send('login:set', on),
   getLogin: () => ipcRenderer.invoke('login:get'),
+  setAutoLock: m => ipcRenderer.send('autolock:set', m),
+  canTouchId: () => ipcRenderer.invoke('touchid:can'), touchId: () => ipcRenderer.invoke('touchid:ask'),
   openApp: k => ipcRenderer.invoke('app:open', k),
   sig: {
-    state: () => ipcRenderer.invoke('sig:state'), msgs: k => ipcRenderer.invoke('sig:msgs', k), send: (k, t, f) => ipcRenderer.invoke('sig:send', k, t, f),
+    state: () => ipcRenderer.invoke('sig:state'), msgs: k => ipcRenderer.invoke('sig:msgs', k), send: (k, t, f, o) => ipcRenderer.invoke('sig:send', k, t, f, o), voice: (k, buf, q) => ipcRenderer.invoke('sig:voice', k, buf, q),
+    edit: (k, m, t) => ipcRenderer.invoke('sig:edit', k, m, t), del: (k, m) => ipcRenderer.invoke('sig:del', k, m),
     pick: () => ipcRenderer.invoke('sig:pick'), pathOf: f => webUtils.getPathForFile(f), att: (k, m, a) => ipcRenderer.invoke('sig:att', k, m, a),
     attSave: (k, m, a) => ipcRenderer.invoke('sig:attSave', k, m, a), react: (k, m, e) => ipcRenderer.invoke('sig:react', k, m, e),
     link: () => ipcRenderer.invoke('sig:link'), cancel: () => ipcRenderer.invoke('sig:cancel'), unlink: () => ipcRenderer.invoke('sig:unlink'),

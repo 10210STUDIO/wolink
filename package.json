@@ -1,12 +1,12 @@
 {
   "name": "wolink",
   "productName": "Wolink",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Tutti i tuoi account di messaggistica in una sola finestra",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "pack": "npx -y @electron/packager . Wolink --platform=darwin --arch=arm64 --out=dist --overwrite --ignore=^/dist --ignore=^/[.]impeccable --app-bundle-id=com.wolink.app --icon=build/icon.icns && codesign --force --deep --sign - --identifier com.wolink.app dist/Wolink-darwin-arm64/Wolink.app",
+    "pack": "npx -y @electron/packager . Wolink --platform=darwin --arch=arm64 --out=dist --overwrite --ignore=^/dist --ignore=^/[.]impeccable --app-bundle-id=com.wolink.app --icon=build/icon.icns --extend-info=build/Info.extra.plist && codesign --force --deep --sign - --identifier com.wolink.app dist/Wolink-darwin-arm64/Wolink.app",
     "test": "node --test test/*.test.js"
   },
   "devDependencies": {

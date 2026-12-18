@@ -7,7 +7,7 @@ const fs = require('fs')
 const path = require('path')
 const QR = require('qrcode')
 
-const MAX_MSGS = 500 // messaggi tenuti per chat
+const MAX_MSGS = 5000 // messaggi tenuti per chat
 const BIN_CANDIDATES = [process.env.WOLINK_SIGNAL_CLI, '/opt/homebrew/bin/signal-cli', '/usr/local/bin/signal-cli', '/opt/local/bin/signal-cli'].filter(Boolean)
 const ENV = { ...process.env, PATH: ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', process.env.PATH || ''].join(':') }
 
@@ -25,6 +25,21 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
   // --- storico locale: cifrato col portachiavi di macOS (API asincrone); senza cifratura resta solo in memoria ---
   let storeOk = false, dirty = false, writing = Promise.resolve()
   const canStore = () => storeOk
+  // Storico portato da un altro client (signal-import.json + cartella signal-import/): si unisce una volta e il file viene rinominato.
+  const importJson = path.join(app.getPath('userData'), 'signal-import.json'), importDir = path.join(app.getPath('userData'), 'signal-import')
+  function importFile() {
+    if (!fs.existsSync(importJson)) return
+    try {
+      const inc = JSON.parse(fs.readFileSync(importJson, 'utf8'))
+      for (const [key, ic] of Object.entries(inc)) {
+        const c = chats[key] ||= { key, group: ic.group, title: ic.title, unread: 0, ts: 0, msgs: [] }
+        const have = new Set(c.msgs.map(m => m.id))
+        for (const m of ic.msgs) if (!have.has(m.id)) c.msgs.push(m)
+        c.msgs.sort((a, b) => a.ts - b.ts); c.ts = Math.max(c.ts, ic.ts || 0)
+      }
+      fs.renameSync(importJson, importJson + '.done'); dirty = true; save()
+    } catch (e) { console.error('import storico:', e.message) }
+  }
   async function load() {
     try { storeOk = await safeStorage.isAsyncEncryptionAvailable() } catch { storeOk = false }
     if (!storeOk) return
@@ -32,6 +47,7 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
       const r = await safeStorage.decryptStringAsync(fs.readFileSync(storeFile))
       chats = JSON.parse(r.result); if (r.shouldReEncrypt) save()
     } catch { chats = {} }
+    importFile()
   }
   function flush() {
     if (!storeOk || !dirty) return writing
@@ -159,7 +175,8 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
     const ts = m.timestamp || env.timestamp || Date.now()
     const id = `${ts}:${out ? 'me' : peer}`
     if (c.msgs.some(x => x.id === id)) return
-    c.msgs.push({ id, ts, out, by: out ? '' : peer, from: out ? '' : (env.sourceName || env.sourceNumber || ''), text, att })
+    const q = m.quote && { text: m.quote.text || '', who: (m.quote.authorNumber || m.quote.author) === st.account ? 'Tu' : (names['p:' + (m.quote.authorNumber || m.quote.author)] || m.quote.authorNumber || '') }
+    c.msgs.push({ id, ts, out, by: out ? '' : peer, from: out ? '' : (env.sourceName || env.sourceNumber || ''), text, att, ...(q ? { quote: q } : {}) })
     c.msgs.sort((a, b) => a.ts - b.ts); if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS)
     c.ts = Math.max(c.ts, ts)
     const w = getWin(), looking = viewing === key && w && w.isVisible() && w.isFocused()
@@ -213,7 +230,7 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
     cancelLink(); stopDaemon()
     await new Promise(r => execFile(bin, ['-d', dir, '-a', st.account, 'deleteLocalAccountData', '--ignore-registered'], { env: ENV, timeout: 20000 }, () => r()))
     dirty = false; clearTimeout(saveTimer); await writing
-    fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(storeFile, { force: true })
+    fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(storeFile, { force: true }); fs.rmSync(importDir, { recursive: true, force: true })
     chats = {}; names = {}; st.account = ''; st.qr = ''; setStatus('unlinked')
   }
 
@@ -231,21 +248,43 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
   })
   const destOf = key => key.startsWith('g:') ? { groupId: key.slice(2) } : key.startsWith('p:') ? { recipient: [key.slice(2)] } : null
   const MAX_FILE = 100 * 1024 * 1024
-  ipcMain.handle('sig:send', async (_, key, text, files) => {
+  // opts: { quote: {id, by, text} } risposta a un messaggio · { voice: true } nota vocale
+  async function doSend(key, text, files, opts = {}) {
     text = String(text || '').trim(); files = Array.isArray(files) ? files.filter(f => typeof f === 'string') : []
     if ((!text && !files.length) || typeof key !== 'string') return { error: 'messaggio vuoto' }
     if (st.status !== 'ready') return { error: 'Signal non è collegato' }
     const dest = destOf(key); if (!dest) return { error: 'chat non valida' }
     for (const f of files) { try { const x = fs.statSync(f); if (!x.isFile() || x.size > MAX_FILE) return { error: `${path.basename(f)}: file non valido o oltre 100 MB` } } catch { return { error: `${path.basename(f)}: file non leggibile` } } }
+    const qm = opts.quote && chats[key]?.msgs.find(x => x.id === opts.quote.id)
     try {
-      const r = await rpc('send', { ...dest, message: text, ...(files.length ? { attachments: files } : {}) })
+      const r = await rpc('send', { ...dest, message: text, ...(files.length ? { attachments: files } : {}), ...(opts.voice ? { voiceNote: true } : {}),
+        ...(qm ? { quoteTimestamp: qm.ts, quoteAuthor: qm.out ? st.account : qm.by, quoteMessage: qm.text || '' } : {}) })
       const ts = r?.timestamp || Date.now()
       const c = chats[key] ||= { key, group: key.startsWith('g:'), title: names[key] || key.slice(2), unread: 0, ts: 0, msgs: [] }
-      c.msgs.push({ id: `${ts}:me`, ts, out: true, by: '', from: '', text, att: files.map(f => ({ id: '', name: path.basename(f), type: '', size: fs.statSync(f).size })) }); c.ts = Math.max(c.ts, ts)
+      c.msgs.push({ id: `${ts}:me`, ts, out: true, by: '', from: '', text, att: files.map(f => ({ id: '', name: opts.voice ? 'Messaggio vocale' : path.basename(f), type: opts.voice ? 'audio/mp4' : '', size: fs.statSync(f).size })),
+        ...(qm ? { quote: { text: qm.text || '', who: qm.out ? 'Tu' : (qm.from || qm.by) } } : {}) }); c.ts = Math.max(c.ts, ts)
       if (c.msgs.length > MAX_MSGS) c.msgs.splice(0, c.msgs.length - MAX_MSGS)
       save(); emit()
       return { ok: true }
     } catch (e) { return { error: e.message } }
+  }
+  ipcMain.handle('sig:send', (_, key, text, files, opts) => doSend(key, text, files, { quote: opts?.quote && typeof opts.quote.id === 'string' ? { id: opts.quote.id } : null }))
+  ipcMain.handle('sig:voice', async (_, key, buf, quoteId) => {
+    if (!(buf instanceof Uint8Array) || !buf.length || buf.length > MAX_FILE) return { error: 'registrazione non valida' }
+    const f = path.join(app.getPath('temp'), `wolink-voice-${Date.now()}.m4a`)
+    try { fs.writeFileSync(f, buf, { mode: 0o600 }); return await doSend(key, '', [f], { voice: true, quote: typeof quoteId === 'string' ? { id: quoteId } : null }) }
+    finally { fs.rmSync(f, { force: true }) }
+  })
+  // modifica / eliminazione per tutti: solo i propri messaggi
+  ipcMain.handle('sig:edit', async (_, key, msgId, text) => {
+    const m = chats[key]?.msgs.find(x => x.id === msgId), dest = typeof key === 'string' && destOf(key); text = String(text || '').trim()
+    if (!m || !m.out || m.del || !text || !dest || st.status !== 'ready') return { error: 'modifica non possibile' }
+    try { await rpc('send', { ...dest, message: text, editTimestamp: m.ts }); m.text = text; m.edited = true; save(); emit(); return { ok: true } } catch (e) { return { error: e.message } }
+  })
+  ipcMain.handle('sig:del', async (_, key, msgId) => {
+    const m = chats[key]?.msgs.find(x => x.id === msgId), dest = typeof key === 'string' && destOf(key)
+    if (!m || !m.out || !dest || st.status !== 'ready') return { error: 'eliminazione non possibile' }
+    try { await rpc('remoteDelete', { ...dest, targetTimestamp: m.ts }); m.text = ''; m.att = []; m.del = true; save(); emit(); return { ok: true } } catch (e) { return { error: e.message } }
   })
   ipcMain.handle('sig:pick', async () => {
     const r = await dialog.showOpenDialog(getWin(), { properties: ['openFile', 'multiSelections'] })
@@ -254,6 +293,7 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
   async function fetchAtt(key, msgId, attId) {
     const m = chats[key]?.msgs.find(x => x.id === msgId), a = m?.att?.find(x => x.id === attId)
     if (!a || !a.id || !/^[\w.-]+$/.test(a.id)) throw new Error('allegato non disponibile')
+    if (a.file) return { buf: fs.readFileSync(path.join(importDir, path.basename(a.file))), att: a } // allegato importato, già su disco
     const params = key.startsWith('g:') ? { id: a.id, groupId: key.slice(2) } : { id: a.id, recipient: m.out ? st.account : key.slice(2) }
     const r = await rpc('getAttachment', params)
     if (!r?.data) throw new Error('allegato non scaricabile')
@@ -263,7 +303,7 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
     try {
       const { buf, att } = await fetchAtt(key, msgId, attId)
       if (buf.length > 12 * 1024 * 1024) return { error: 'troppo grande per l\'anteprima' }
-      return { url: `data:${/^image\/[\w.+-]+$/.test(att.type) ? att.type : 'application/octet-stream'};base64,${buf.toString('base64')}` }
+      return { url: `data:${/^(image|audio)\/[\w.+-]+$/.test(att.type) ? att.type : 'application/octet-stream'};base64,${buf.toString('base64')}` }
     } catch (e) { return { error: e.message } }
   })
   ipcMain.handle('sig:attSave', async (_, key, msgId, attId) => {

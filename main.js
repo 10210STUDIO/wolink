@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, session, ipcMain, safeStorage, Menu, screen } = require('electron')
+const { app, BrowserWindow, shell, session, ipcMain, safeStorage, Menu, screen, systemPreferences, powerMonitor } = require('electron')
 const fs = require('fs')
 const path = require('path')
 const { ElectronBlocker } = require('@ghostery/adblocker-electron')
@@ -42,6 +42,18 @@ ipcMain.on('mute:set', (_, id, on) => {
 ipcMain.on('dnd:set', (_, on) => { dnd = !!on })
 ipcMain.on('badge:set', (_, n) => app.setBadgeCount(Math.max(0, n | 0)))
 ipcMain.on('login:set', (_, on) => app.setLoginItemSettings({ openAtLogin: !!on }))
+// blocco automatico: minuti di inattività dell'intero Mac (anche dentro i webview), e blocco schermo/sospensione
+let autoLock = 0, lockedIdle = false
+ipcMain.on('autolock:set', (_, min) => { autoLock = Number.isFinite(min) && min > 0 ? Math.min(min, 240) : 0 })
+const lockNow = () => { if (autoLock && win && !win.isDestroyed()) win.webContents.send('cmd', 'lock') }
+setInterval(() => {
+  if (!autoLock) return
+  const idle = powerMonitor.getSystemIdleTime() >= autoLock * 60
+  if (idle && !lockedIdle) lockNow(); lockedIdle = idle
+}, 15000)
+app.whenReady().then(() => { powerMonitor.on('lock-screen', lockNow); powerMonitor.on('suspend', lockNow) })
+ipcMain.handle('touchid:can', () => process.platform === 'darwin' && systemPreferences.canPromptTouchID())
+ipcMain.handle('touchid:ask', async () => { try { await systemPreferences.promptTouchID('sbloccare Wolink'); return true } catch { return false } })
 ipcMain.handle('login:get', () => app.getLoginItemSettings().openAtLogin)
 
 // app native che Wolink può aprire dalla barra (elenco chiuso: il renderer passa solo la chiave)
@@ -148,6 +160,7 @@ function buildMenu() {
     { label: app.name, submenu: [
       { role: 'about' }, { type: 'separator' },
       { label: 'Impostazioni…', accelerator: 'CmdOrCtrl+,', click: () => send('settings') },
+      { label: 'Blocca Wolink', accelerator: 'CmdOrCtrl+L', click: () => send('lock') },
       { type: 'separator' }, { role: 'services' }, { type: 'separator' },
       { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }
     ] },

@@ -488,3 +488,11 @@ body[data-skin="scrittoio"]{
   .svc:hover:not(.on){transform:none!important;translate:none!important}
   #add:hover,#cfg:hover{transform:none!important}
 }
+
+.sig-quote{display:flex;flex-direction:column;gap:1px;padding:4px 8px;border-radius:8px;background:color-mix(in srgb,var(--t1) 10%,transparent);font-size:12px}
+.sig-quote b{color:var(--accent-ink)}.sig-quote span{color:var(--t2)}
+.sig-audio{max-width:260px;height:36px}
+.sig-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 18px;border-top:1px solid var(--line);font-size:12px;color:var(--t2)}.sig-bar[hidden]{display:none}
+.sig-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sig-bar button{border:0;background:none;color:var(--t2)}
+.sig-mic{width:auto;min-width:32px;padding:0 8px!important;background:var(--s2)!important;color:var(--t1)!important}.sig-mic.rec{background:#d33!important;color:#fff!important}
+#lock{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:var(--s1);color:var(--t1);text-align:center}#lock[hidden]{display:none}#lock div{display:flex;flex-direction:column;gap:14px;align-items:center}#lock h2{margin:0;font-size:18px}#lock button{height:34px;padding:0 18px;border:0;border-radius:var(--r-ctl);background:var(--accent-ink);color:#111;font-weight:600}

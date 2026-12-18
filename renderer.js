@@ -2,10 +2,16 @@ const $ = id => document.getElementById(id)
 const store = (k, d) => JSON.parse(localStorage.getItem(k) || d)
 let services = store('wolink.services', '[]') // {id,name,url,ws,muted,icon}
 const SKINS = [['lanterna', 'Lanterna'], ['banco', 'Banco'], ['resina', 'Resina'], ['scrittoio', 'Scrittoio']]
-const prefs = { adblock: true, dockBadge: true, dnd: false, skin: 'lanterna', ...store('wolink.prefs', '{}') }
+const prefs = { adblock: true, dockBadge: true, dnd: false, skin: 'lanterna', autolock: 5, ...store('wolink.prefs', '{}') }
 if (!SKINS.some(s => s[0] === prefs.skin)) prefs.skin = SKINS[0][0] // valore salvato non valido: si mostra (e si seleziona) il default
 const applySkin = id => { document.body.dataset.skin = SKINS.some(s => s[0] === id) ? id : SKINS[0][0] }
 let active = localStorage.getItem('wolink.active')
+// blocco con Touch ID: l'overlay parte già chiuso sopra a tutto; se Touch ID non c'è più, non si resta fuori
+async function unlock() { if (!prefs.touchid || !(await wolink.canTouchId())) { $('lock').hidden = true; return } if (await wolink.touchId()) $('lock').hidden = true }
+const lock = () => { if (prefs.touchid) { $('lock').hidden = false; unlock() } }
+const applyAutoLock = () => wolink.setAutoLock(prefs.touchid ? prefs.autolock : 0)
+$('unlock').onclick = unlock; applyAutoLock()
+lock()
 let wsel = localStorage.getItem('wolink.ws') || '' // '' = tutti i workspace
 const nodes = new Map(), counts = {}
 let dragId = null
@@ -271,6 +277,7 @@ const savePrefs = () => localStorage.setItem('wolink.prefs', JSON.stringify(pref
 const applyDnd = () => { $('cfg').textContent = prefs.dnd ? '🌙' : '⚙'; $('cfg').title = prefs.dnd ? 'Non disturbare attivo' : 'Impostazioni'; wolink.setDnd(prefs.dnd) }
 async function openSettings() {
   $('adb').checked = prefs.adblock; $('dock').checked = prefs.dockBadge; $('dndc').checked = prefs.dnd
+  $('tid').checked = !!prefs.touchid; $('alock').value = String(prefs.autolock); $('tid').disabled = !(await wolink.canTouchId()); $('tid').title = $('tid').disabled ? 'Touch ID non disponibile su questo Mac' : ''
   $('skin').value = prefs.skin; $('login').checked = await wolink.getLogin(); $('key').value = ''; $('rmkey').checked = false
   $('keystate').textContent = (await wolink.aiHasKey()) ? '(salvata)' : '(non impostata)'
   $('cfgdlg').returnValue = ''; $('cfgdlg').showModal()
@@ -281,8 +288,9 @@ $('cfg').onclick = openSettings
 $('cfgdlg').addEventListener('close', async () => {
   if ($('cfgdlg').returnValue !== 'ok') return applySkin(prefs.skin) // annullato: torna alla skin salvata
   prefs.skin = $('skin').value; applySkin(prefs.skin)
-  Object.assign(prefs, { adblock: $('adb').checked, dockBadge: $('dock').checked, dnd: $('dndc').checked }); savePrefs()
-  wolink.setAdblock(prefs.adblock); wolink.setLogin($('login').checked); applyDnd(); updateBadges()
+  if ($('tid').checked && !prefs.touchid && !(await wolink.touchId())) $('tid').checked = false // si attiva solo se Touch ID funziona davvero
+  Object.assign(prefs, { touchid: $('tid').checked, autolock: +$('alock').value, adblock: $('adb').checked, dockBadge: $('dock').checked, dnd: $('dndc').checked }); savePrefs()
+  applyAutoLock(); wolink.setAdblock(prefs.adblock); wolink.setLogin($('login').checked); applyDnd(); updateBadges()
   const k = $('rmkey').checked ? '' : $('key').value.trim()
   if ((k || $('rmkey').checked) && !(await wolink.aiSetKey(k))) alert('Impossibile cifrare la chiave su questo Mac: non modificata.')
 })
@@ -294,6 +302,7 @@ wolink.onCmd((cmd, n) => {
   else if (cmd === 'ai') { $('ai').hidden = !$('ai').hidden; if (!$('ai').hidden) $('aiq').focus() }
   else if (cmd === 'settings') openSettings()
   else if (cmd === 'workspaces') openWs()
+  else if (cmd === 'lock') lock()
   else if (cmd === 'dnd') { prefs.dnd = !prefs.dnd; savePrefs(); applyDnd() }
   else if (cmd === 'reload') current()?.reload()
   else if (cmd === 'goto' && visible()[n - 1]) visible()[n - 1].app ? openNative(visible()[n - 1].app) : select(visible()[n - 1].id)
