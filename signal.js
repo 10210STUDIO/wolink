@@ -275,6 +275,12 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
     try { fs.writeFileSync(f, buf, { mode: 0o600 }); return await doSend(key, '', [f], { voice: true, quote: typeof quoteId === 'string' ? { id: quoteId } : null }) }
     finally { fs.rmSync(f, { force: true }) }
   })
+  // elimina la chat solo in Wolink (signal-cli non può cancellare la conversazione sul telefono); torna se arriva un nuovo messaggio
+  ipcMain.handle('sig:delChat', (_, key) => {
+    const c = typeof key === 'string' && chats[key]; if (!c) return { error: 'chat non trovata' }
+    for (const m of c.msgs) for (const a of m.att || []) if (a.file) fs.rmSync(path.join(importDir, path.basename(a.file)), { force: true })
+    delete chats[key]; if (viewing === key) viewing = null; save(); emit(); return { ok: true }
+  })
   // modifica / eliminazione per tutti: solo i propri messaggi
   ipcMain.handle('sig:edit', async (_, key, msgId, text) => {
     const m = chats[key]?.msgs.find(x => x.id === msgId), dest = typeof key === 'string' && destOf(key); text = String(text || '').trim()

@@ -6,7 +6,7 @@ function createSignalPane(svc, hooks) {
   const side = el('div', 'sig-side'), find = el('input'), list = el('div', 'sig-list')
   find.type = 'search'; find.placeholder = 'Cerca chat o contatti…'; find.setAttribute('aria-label', 'Cerca chat o contatti')
   side.append(find, list)
-  const chat = el('div', 'sig-chat'), head = el('div', 'sig-head'), msgs = el('div', 'sig-msgs'), form = el('form', 'sig-form')
+  const chat = el('div', 'sig-chat'), head = el('div', 'sig-head'), headTitle = el('span'), delChat = el('button', 'sig-delchat', '🗑'), msgs = el('div', 'sig-msgs'), form = el('form', 'sig-form')
   const inp = el('input'); inp.placeholder = 'Scrivi un messaggio'; inp.setAttribute('aria-label', 'Messaggio'); inp.autocomplete = 'off'
   const send = el('button', null, 'Invia'); send.type = 'submit'
   const clip = el('button', 'sig-clip', '📎'); clip.type = 'button'; clip.title = 'Allega file'; clip.setAttribute('aria-label', 'Allega file')
@@ -22,6 +22,13 @@ function createSignalPane(svc, hooks) {
     const x = el('button', null, '✕'); x.type = 'button'; x.title = 'Annulla'; x.onclick = () => { if (ctx.mode === 'edit') inp.value = ''; setCtx(null) }
     bar.replaceChildren(el('span', null, (mode === 'edit' ? 'Modifica: ' : 'Risposta a ' + (m.out ? 'te' : (m.from || m.by || '')) + ': ') + (m.text || '🎤 / 📎').slice(0, 90)), x)
     if (mode === 'edit') inp.value = m.text; inp.focus()
+  }
+  delChat.type = 'button'; delChat.title = 'Elimina la chat da Wolink'; delChat.setAttribute('aria-label', 'Elimina la chat'); head.append(headTitle, delChat)
+  delChat.onclick = async () => { // due clic: l'eliminazione non si annulla. Toglie la chat solo da Wolink, non dal telefono né dagli altri.
+    if (!delChat.dataset.sure) { delChat.dataset.sure = '1'; delChat.textContent = 'Eliminare? Clic di nuovo'; return void setTimeout(() => { delete delChat.dataset.sure; delChat.textContent = '🗑' }, 3000) }
+    const k = openKey; delete delChat.dataset.sure; delChat.textContent = '🗑'
+    const r = await wolink.sig.delChat(k); if (r.error) return hooks.error('Chat non eliminata: ' + r.error)
+    openKey = null; headTitle.textContent = ''; refresh()
   }
   form.append(clip, inp, mic, send); chat.append(head, msgs, chips, bar, form); main.append(side, chat); pane.append(gate, main)
 
@@ -99,6 +106,7 @@ function createSignalPane(svc, hooks) {
   }
 
   async function renderMsgs() {
+    delChat.hidden = !openKey || !S.chats.some(c => c.key === openKey)
     if (!openKey) { msgs.replaceChildren(el('p', 'sig-sub', 'Scegli una chat')); form.hidden = true; return }
     form.hidden = false
     const items = await wolink.sig.msgs(openKey), near = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80
@@ -128,7 +136,7 @@ function createSignalPane(svc, hooks) {
 
   function openChat(key, title) {
     if (openKey !== key) setCtx(null)
-    openKey = key; head.textContent = title || S.chats.find(c => c.key === key)?.title || ''; msgs.dataset.fresh = '1'
+    openKey = key; headTitle.textContent = title || S.chats.find(c => c.key === key)?.title || ''; msgs.dataset.fresh = '1'
     if (shown) wolink.sig.view(key)
     renderList(); renderMsgs(); inp.focus()
   }
@@ -137,7 +145,7 @@ function createSignalPane(svc, hooks) {
     const ready = S.status === 'ready'
     gate.hidden = ready; main.hidden = !ready
     if (!ready) return renderGate()
-    if (openKey) head.textContent = S.chats.find(c => c.key === openKey)?.title || S.contacts.find(c => c.key === openKey)?.title || head.textContent
+    if (openKey) headTitle.textContent = S.chats.find(c => c.key === openKey)?.title || S.contacts.find(c => c.key === openKey)?.title || headTitle.textContent
     renderList(); renderMsgs()
     if (!S.canStore && !pane.dataset.warned) { pane.dataset.warned = '1'; head.title = 'Lo storico non viene salvato: la cifratura del portachiavi non è disponibile' }
   }

@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('wolink', {
   openApp: k => ipcRenderer.invoke('app:open', k),
   sig: {
     state: () => ipcRenderer.invoke('sig:state'), msgs: k => ipcRenderer.invoke('sig:msgs', k), send: (k, t, f, o) => ipcRenderer.invoke('sig:send', k, t, f, o), voice: (k, buf, q) => ipcRenderer.invoke('sig:voice', k, buf, q),
-    edit: (k, m, t) => ipcRenderer.invoke('sig:edit', k, m, t), del: (k, m) => ipcRenderer.invoke('sig:del', k, m),
+    delChat: k => ipcRenderer.invoke('sig:delChat', k), edit: (k, m, t) => ipcRenderer.invoke('sig:edit', k, m, t), del: (k, m) => ipcRenderer.invoke('sig:del', k, m),
     pick: () => ipcRenderer.invoke('sig:pick'), pathOf: f => webUtils.getPathForFile(f), att: (k, m, a) => ipcRenderer.invoke('sig:att', k, m, a),
     attSave: (k, m, a) => ipcRenderer.invoke('sig:attSave', k, m, a), react: (k, m, e) => ipcRenderer.invoke('sig:react', k, m, e),
     link: () => ipcRenderer.invoke('sig:link'), cancel: () => ipcRenderer.invoke('sig:cancel'), unlink: () => ipcRenderer.invoke('sig:unlink'),
