@@ -8,7 +8,7 @@ const applySkin = id => { document.body.dataset.skin = SKINS.some(s => s[0] === 
 let active = localStorage.getItem('wolink.active')
 // blocco con Touch ID: l'overlay parte già chiuso sopra a tutto; se Touch ID non c'è più, non si resta fuori
 async function unlock() { if (!prefs.touchid || !(await wolink.canTouchId())) { $('lock').hidden = true; return } if (await wolink.touchId()) $('lock').hidden = true }
-const lock = () => { if (prefs.touchid) { $('lock').hidden = false; unlock() } }
+const lock = () => { if (prefs.touchid) $('lock').hidden = false } // nessun prompt: il dito lo metti tu col pulsante
 const applyAutoLock = () => wolink.setAutoLock(prefs.touchid ? prefs.autolock : 0)
 $('unlock').onclick = unlock; applyAutoLock()
 lock()
