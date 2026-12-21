@@ -84,6 +84,7 @@ function mount(s) {
   }
   const wv = document.createElement('webview')
   wv.id = 'wv-' + s.id; wv.src = s.url
+  wv.setAttribute('allowpopups', '') // senza, i link target=_blank vengono bloccati prima del gestore che li manda al browser
   wv.setAttribute('webpreferences', 'backgroundThrottling=no') // la finestra nascosta non deve rallentare le chat
   wv.setAttribute('partition', 'persist:svc-' + s.id) // sessione e cookie isolati per account
   wv.addEventListener('page-title-updated', e => { counts[s.id] = unread(e.title); updateBadges() })

@@ -11,7 +11,7 @@ const isSvcId = id => typeof id === 'string' && /^[a-z0-9-]{1,36}$/i.test(id)
 
 // --- adblock (liste Ghostery scaricate al primo avvio, poi in cache su disco) ---
 let blocker = null, adblockOn = true
-const svcSessions = new Set()
+const svcSessions = new Set(), dlSessions = new WeakSet()
 // La libreria registra due handler IPC *globali* a ogni sessione abilitata: dal secondo servizio in poi
 // ipcMain.handle lancia, l'errore usciva dal listener di web-contents-created e il webview non veniva mai creato
 // (la pagina restava appesa). Gli handler sono identici per tutte le sessioni, quindi si rimpiazzano.
@@ -146,6 +146,17 @@ app.on('web-contents-created', (_, wc) => {
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
+  if (!dlSessions.has(wc.session)) {
+    dlSessions.add(wc.session)
+    // download senza finestre di dialogo: vanno in Download e si mostrano nel Finder a fine scarico
+    wc.session.on('will-download', (_e, item) => {
+      const dir = app.getPath('downloads'), ext = path.extname(item.getFilename()), base = path.basename(item.getFilename(), ext) || 'file'
+      let dest = path.join(dir, base + ext)
+      for (let i = 1; fs.existsSync(dest); i++) dest = path.join(dir, `${base} (${i})${ext}`)
+      item.setSavePath(dest)
+      item.once('done', (_ev, st) => { if (st === 'completed') shell.showItemInFolder(dest) })
+    })
+  }
 })
 
 // il comando parte solo a pagina caricata; il non-disturbare non porta la finestra in primo piano
