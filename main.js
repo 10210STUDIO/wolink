@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, session, ipcMain, safeStorage, Menu, screen, systemPreferences, powerMonitor } = require('electron')
+const { app, BrowserWindow, Tray, net, nativeImage, shell, session, ipcMain, safeStorage, Menu, screen, systemPreferences, powerMonitor } = require('electron')
 const fs = require('fs')
 const path = require('path')
 const { ElectronBlocker } = require('@ghostery/adblocker-electron')
@@ -40,7 +40,21 @@ ipcMain.on('mute:set', (_, id, on) => {
   on ? muted.add(s) : muted.delete(s)
 })
 ipcMain.on('dnd:set', (_, on) => { dnd = !!on })
-ipcMain.on('badge:set', (_, n) => app.setBadgeCount(Math.max(0, n | 0)))
+let tray = null
+ipcMain.on('badge:set', (_, n) => { n = Math.max(0, n | 0); app.setBadgeCount(n); tray?.setTitle(n ? ' ' + n : '') })
+ipcMain.on('win:show', () => showWindow())
+// aggiornamenti: guarda l'ultima release pubblica; non installa nulla, avvisa e apre la pagina
+let upd = null
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false }
+async function checkUpdate() {
+  try {
+    const r = await net.fetch('https://api.github.com/repos/10210STUDIO/wolink/releases/latest', { headers: { 'User-Agent': 'Wolink', Accept: 'application/vnd.github+json' } })
+    const j = await r.json(), v = String(j.tag_name || '').replace(/^v/, '')
+    if (/^\d+\.\d+\.\d+$/.test(v) && newer(v, app.getVersion())) { upd = { v, url: j.html_url }; win?.webContents.send('cmd', 'update', v) }
+  } catch {} // offline o limite di richieste: riprova al prossimo giro
+}
+ipcMain.on('update:open', () => { if (upd && /^https:\/\/github\.com\/10210STUDIO\/wolink\//.test(upd.url)) shell.openExternal(upd.url) })
+ipcMain.handle('update:get', () => upd && upd.v)
 ipcMain.on('login:set', (_, on) => app.setLoginItemSettings({ openAtLogin: !!on }))
 // blocco automatico: minuti di inattività dell'intero Mac (anche dentro i webview), e blocco schermo/sospensione
 let autoLock = 0, lockedIdle = false
@@ -186,7 +200,7 @@ function buildMenu() {
       { type: 'separator' },
       ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ label: 'Servizio ' + n, accelerator: 'CmdOrCtrl+' + n, click: () => send('goto', n) }))
     ] },
-    { label: 'Vista', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
+    { label: 'Vista', submenu: [{ label: 'Dimensione normale', accelerator: 'CmdOrCtrl+0', click: () => send('zoom', 0) }, { label: 'Ingrandisci', accelerator: 'CmdOrCtrl+Plus', click: () => send('zoom', 1) }, { label: 'Riduci', accelerator: 'CmdOrCtrl+-', click: () => send('zoom', -1) }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
     { role: 'windowMenu' }
   ]))
 }
@@ -202,6 +216,11 @@ app.whenReady().then(() => {
     s.setPermissionCheckHandler((_wc, perm) => ok(perm))
   })
   buildMenu(); createWindow()
+  const ti = nativeImage.createFromPath(path.join(__dirname, 'build', 'trayTemplate.png')); ti.setTemplateImage(true)
+  tray = new Tray(ti); tray.setToolTip('Wolink')
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Apri Wolink', click: showWindow }, { label: 'Controlla aggiornamenti', click: checkUpdate }, { type: 'separator' }, { label: 'Esci', click: () => app.quit() }]))
+  tray.on('click', showWindow)
+  setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 6 * 3600e3)
   app.on('activate', showWindow)
 })
 app.on('window-all-closed', () => process.platform === 'darwin' || app.quit())

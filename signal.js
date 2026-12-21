@@ -167,8 +167,10 @@ module.exports = function setupSignal({ getWin, canNotify, showWindow }) {
       return
     }
 
-    const att = (m.attachments || []).map(a => ({ id: a.id || '', name: a.filename || a.contentType || 'allegato', type: a.contentType || '', size: a.size || 0 }))
-    const text = typeof m.message === 'string' ? m.message : ''
+    const att = [...(m.attachments || []), ...(m.sticker?.attachment ? [m.sticker.attachment] : [])].map(a => ({ id: a.id || '', name: a.filename || a.contentType || 'allegato', type: a.contentType || '', size: a.size || 0 }))
+    let text = typeof m.message === 'string' ? m.message : ''
+    // menzioni: il testo ha un segnaposto (U+FFFC) per ognuna; da destra a sinistra così gli indici restano validi
+    for (const x of [...(m.mentions || [])].sort((a, b) => b.start - a.start)) text = text.slice(0, x.start) + '@' + (x.name || names['p:' + (x.number || x.uuid)] || x.number || 'utente') + text.slice(x.start + x.length)
     if (!text && !att.length) return // ricevute, digitazione ecc.
     const c = chats[key] ||= { key, group: !!g, title: names[key] || (g ? 'Gruppo' : (!out && env.sourceName) || peer), unread: 0, ts: 0, msgs: [] }
     if (!g && !out && env.sourceName && !names[key]) c.title = env.sourceName

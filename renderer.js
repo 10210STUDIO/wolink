@@ -11,6 +11,8 @@ async function unlock() { if (!prefs.touchid || !(await wolink.canTouchId())) { 
 const lock = () => { if (prefs.touchid) $('lock').hidden = false } // nessun prompt: il dito lo metti tu col pulsante
 const applyAutoLock = () => wolink.setAutoLock(prefs.touchid ? prefs.autolock : 0)
 $('unlock').onclick = unlock; applyAutoLock()
+const showUpdate = v => { $('upd').hidden = false; $('upd').textContent = 'Wolink ' + v + ' è disponibile — clic per scaricarla'; $('upd').onclick = () => wolink.openUpdate() }
+wolink.getUpdate().then(v => v && showUpdate(v))
 lock()
 let wsel = localStorage.getItem('wolink.ws') || '' // '' = tutti i workspace
 const nodes = new Map(), counts = {}
@@ -89,7 +91,12 @@ function mount(s) {
   wv.setAttribute('partition', 'persist:svc-' + s.id) // sessione e cookie isolati per account
   wv.addEventListener('page-title-updated', e => { counts[s.id] = unread(e.title); updateBadges() })
   wv.addEventListener('page-favicon-updated', e => { s.icon = e.favicons[0]; save(); setIcon(s.icon) })
-  wv.addEventListener('dom-ready', () => { wv.ready = true; wv.setAudioMuted(!!s.muted) })
+  wv.addEventListener('dom-ready', () => {
+    wv.ready = true; wv.setAudioMuted(!!s.muted); wv.setZoomLevel(s.zoom || 0)
+    // il clic su una notifica porta Wolink in primo piano su questo servizio
+    wv.executeJavaScript(`(()=>{const N=window.Notification;if(!N||N.__wl)return;class W extends N{constructor(t,o){super(t,o);this.addEventListener('click',()=>console.log('__wolink_click__'))}};W.__wl=1;window.Notification=W})()`).catch(() => {})
+  })
+  wv.addEventListener('console-message', e => { if (e.message === '__wolink_click__') { wolink.showWin(); select(s.id) } })
   $('views').append(wv)
   nodes.set(s.id, { btn, wv, badge: bdg })
   wolink.setMuted(s.id, !!s.muted)
@@ -306,6 +313,8 @@ wolink.onCmd((cmd, n) => {
   else if (cmd === 'lock') lock()
   else if (cmd === 'dnd') { prefs.dnd = !prefs.dnd; savePrefs(); applyDnd() }
   else if (cmd === 'reload') current()?.reload()
+  else if (cmd === 'zoom') { const s = services.find(x => x.id === active), wv = nodes.get(active)?.wv; if (s && wv?.ready) { s.zoom = n ? Math.max(-3, Math.min(5, (s.zoom || 0) + n * 0.5)) : 0; wv.setZoomLevel(s.zoom); save() } }
+  else if (cmd === 'update') showUpdate(n)
   else if (cmd === 'goto' && visible()[n - 1]) visible()[n - 1].app ? openNative(visible()[n - 1].app) : select(visible()[n - 1].id)
 })
 

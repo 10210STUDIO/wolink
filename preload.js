@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('wolink', {
   getLogin: () => ipcRenderer.invoke('login:get'),
   setAutoLock: m => ipcRenderer.send('autolock:set', m),
   canTouchId: () => ipcRenderer.invoke('touchid:can'), touchId: () => ipcRenderer.invoke('touchid:ask'),
+  showWin: () => ipcRenderer.send('win:show'), openUpdate: () => ipcRenderer.send('update:open'), getUpdate: () => ipcRenderer.invoke('update:get'),
   openApp: k => ipcRenderer.invoke('app:open', k),
   sig: {
     state: () => ipcRenderer.invoke('sig:state'), msgs: k => ipcRenderer.invoke('sig:msgs', k), send: (k, t, f, o) => ipcRenderer.invoke('sig:send', k, t, f, o), voice: (k, buf, q) => ipcRenderer.invoke('sig:voice', k, buf, q),
