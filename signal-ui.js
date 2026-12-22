@@ -6,7 +6,7 @@ function createSignalPane(svc, hooks) {
   const side = el('div', 'sig-side'), find = el('input'), list = el('div', 'sig-list')
   find.type = 'search'; find.placeholder = 'Cerca chat o contatti…'; find.setAttribute('aria-label', 'Cerca chat o contatti')
   side.append(find, list)
-  const chat = el('div', 'sig-chat'), head = el('div', 'sig-head'), headTitle = el('span'), delChat = el('button', 'sig-delchat', '🗑'), msgs = el('div', 'sig-msgs'), form = el('form', 'sig-form')
+  const chat = el('div', 'sig-chat'), head = el('div', 'sig-head'), headTitle = el('span'), msgs = el('div', 'sig-msgs'), form = el('form', 'sig-form')
   const inp = el('input'); inp.placeholder = 'Scrivi un messaggio'; inp.setAttribute('aria-label', 'Messaggio'); inp.autocomplete = 'off'
   const send = el('button', null, 'Invia'); send.type = 'submit'
   const clip = el('button', 'sig-clip', '📎'); clip.type = 'button'; clip.title = 'Allega file'; clip.setAttribute('aria-label', 'Allega file')
@@ -14,7 +14,8 @@ function createSignalPane(svc, hooks) {
   const drawChips = () => chips.replaceChildren(...files.map((f, i) => { const c = el('button', 'sig-chip', f.split('/').pop() + ' ✕'); c.type = 'button'; c.title = 'Rimuovi'; c.onclick = () => { files.splice(i, 1); drawChips() }; return c }))
   const addFiles = fs => { for (const f of fs) if (f && !files.includes(f)) files.push(f); drawChips() }
   clip.onclick = async () => addFiles(await wolink.sig.pick())
-  const mic = el('button', 'sig-mic', '🎤'); mic.type = 'button'; mic.title = 'Registra un messaggio vocale'; mic.setAttribute('aria-label', 'Registra un messaggio vocale')
+  const MIC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>'
+  const mic = el('button', 'sig-mic'); mic.innerHTML = MIC; mic.type = 'button'; mic.title = 'Registra un messaggio vocale'; mic.setAttribute('aria-label', 'Registra un messaggio vocale')
   const bar = el('div', 'sig-bar'); bar.hidden = true; let ctx = null // ctx: { mode: 'reply' | 'edit', m }
   const setCtx = (mode, m) => {
     ctx = mode ? { mode, m } : null; bar.hidden = !ctx
@@ -23,13 +24,24 @@ function createSignalPane(svc, hooks) {
     bar.replaceChildren(el('span', null, (mode === 'edit' ? 'Modifica: ' : 'Risposta a ' + (m.out ? 'te' : (m.from || m.by || '')) + ': ') + (m.text || '🎤 / 📎').slice(0, 90)), x)
     if (mode === 'edit') inp.value = m.text; inp.focus()
   }
-  delChat.type = 'button'; delChat.title = 'Elimina la chat da Wolink'; delChat.setAttribute('aria-label', 'Elimina la chat'); head.append(headTitle, delChat)
-  delChat.onclick = async () => { // due clic: l'eliminazione non si annulla. Toglie la chat solo da Wolink, non dal telefono né dagli altri.
-    if (!delChat.dataset.sure) { delChat.dataset.sure = '1'; delChat.textContent = 'Eliminare? Clic di nuovo'; return void setTimeout(() => { delete delChat.dataset.sure; delChat.textContent = '🗑' }, 3000) }
-    const k = openKey; delete delChat.dataset.sure; delChat.textContent = '🗑'
-    const r = await wolink.sig.delChat(k); if (r.error) return hooks.error('Chat non eliminata: ' + r.error)
-    openKey = null; headTitle.textContent = ''; refresh()
+  head.append(headTitle)
+  // eliminare una chat è un'opzione del menu (clic destro sulla chat o sul titolo), con conferma nel menu stesso: toglie la chat solo da Wolink, non dal telefono né dagli altri
+  let menu = null
+  const closeMenu = () => { menu?.remove(); menu = null }
+  document.addEventListener('click', closeMenu); window.addEventListener('blur', closeMenu)
+  function chatMenu(e, key) {
+    e.preventDefault(); closeMenu()
+    const it = el('button', 'sig-menuit', 'Elimina chat…'); it.type = 'button'
+    it.onclick = async ev => {
+      if (!it.dataset.sure) { ev.stopPropagation(); it.dataset.sure = '1'; it.textContent = 'Sicuro? Elimina da Wolink'; return }
+      const r = await wolink.sig.delChat(key); if (r.error) return hooks.error('Chat non eliminata: ' + r.error)
+      if (openKey === key) { openKey = null; headTitle.textContent = '' }
+      refresh()
+    }
+    menu = el('div', 'sig-menu'); menu.append(it); menu.style.left = Math.min(e.clientX, innerWidth - 230) + 'px'; menu.style.top = Math.min(e.clientY, innerHeight - 50) + 'px'
+    document.body.append(menu)
   }
+  headTitle.oncontextmenu = e => openKey && chatMenu(e, openKey)
   form.append(clip, inp, mic, send); chat.append(head, msgs, chips, bar, form); main.append(side, chat); pane.append(gate, main)
 
   let S = { status: 'unlinked', chats: [], contacts: [] }, openKey = null, shown = false
@@ -64,7 +76,7 @@ function createSignalPane(svc, hooks) {
     if (c.ts) top.append(el('time', null, fmt(c.ts)))
     const bot = el('span', 'sig-bot'); bot.append(el('span', 'sig-last', isContact ? 'Nuova chat' : c.last))
     if (c.unread) bot.append(el('i', 'badge', c.unread > 99 ? '99+' : String(c.unread)))
-    b.append(top, bot); b.onclick = () => openChat(c.key, c.title); return b
+    b.append(top, bot); b.onclick = () => openChat(c.key, c.title); if (!isContact) b.oncontextmenu = e => chatMenu(e, c.key); return b
   }
 
   function renderList() {
@@ -106,7 +118,6 @@ function createSignalPane(svc, hooks) {
   }
 
   async function renderMsgs() {
-    delChat.hidden = !openKey || !S.chats.some(c => c.key === openKey)
     if (!openKey) { msgs.replaceChildren(el('p', 'sig-sub', 'Scegli una chat')); form.hidden = true; return }
     form.hidden = false
     const items = await wolink.sig.msgs(openKey), near = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80
@@ -158,7 +169,7 @@ function createSignalPane(svc, hooks) {
   async function recStop(sendIt) {
     const r = rec; rec = null; if (!r) return
     r.cancelled = !sendIt; r.mr.stop(); r.stream.getTracks().forEach(t => t.stop()); clearInterval(r.timer)
-    mic.classList.remove('rec'); mic.textContent = '🎤'; mic.title = 'Registra un messaggio vocale'; inp.disabled = false
+    mic.classList.remove('rec'); mic.innerHTML = MIC; mic.title = 'Registra un messaggio vocale'; inp.disabled = false
   }
   mic.onclick = async () => {
     if (rec) return recStop(true)
@@ -166,7 +177,7 @@ function createSignalPane(svc, hooks) {
     if (!window.MediaRecorder || !MediaRecorder.isTypeSupported(MIME)) return hooks.error('Questa versione non registra in AAC')
     let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }) } catch { return hooks.error('Microfono non disponibile: controlla Impostazioni di Sistema › Privacy › Microfono') }
     const mr = new MediaRecorder(stream, { mimeType: MIME }), chunks = [], t0 = Date.now(), key = openKey, q = ctx?.mode === 'reply' ? ctx.m.id : undefined
-    rec = { mr, stream, cancelled: false, timer: setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); mic.textContent = '⏹ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') }, 250) }
+    rec = { mr, stream, cancelled: false, timer: setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); mic.textContent = '■ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') }, 250) }
     const me = rec
     mr.ondataavailable = e => e.data.size && chunks.push(e.data)
     mr.onstop = async () => {
